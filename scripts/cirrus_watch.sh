@@ -527,6 +527,11 @@ else
         LA_GROWTH="${LA_RATE} MB/day"
     fi
     echo "logs: ${LA_FILES} files $(human_bytes "$LA_BYTES")  vol ${LA_PCT}% of $(human_bytes "$LA_VOL")  newest ${LA_NEWSTR}  oldest ${LA_OLDEST}  growth ${LA_GROWTH}"
+    # The StatefulSet is OnDelete, so after a roll the archiver keeps its old image.
+    LA_IMG=$("${KCTL_NS[@]}" --request-timeout=10s get pod "${LOGS_NAME}-0" -o jsonpath='{.spec.containers[0].image}' 2>/dev/null | grep -oE 'sha-[0-9a-f]+' || true)
+    if [[ -n "$LA_IMG" && -n "$SHA" && "$LA_IMG" != "$SHA" ]]; then
+        info "logs: archiver runs ${LA_IMG}, webapp ${SHA}; a logarchive change waits for its pod to be deleted"
+    fi
     if [[ "$LA_BEAT" -lt 0 || "$LA_BEAT" -gt 120 ]]; then
         warn "logs: archiver loop stalled (heartbeat $([[ "$LA_BEAT" -lt 0 ]] && echo never || fmt_age "$LA_BEAT")); its liveness probe restarts it"
     elif [[ "$SAM_ENV" == "prod" && ( "$LA_NEW" -lt 0 || "$LA_NEW" -gt "$LOGS_STALE_S" ) ]]; then
