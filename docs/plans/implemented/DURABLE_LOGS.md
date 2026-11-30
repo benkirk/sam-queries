@@ -80,15 +80,19 @@ default). An archiver restart during which no pod is deleted loses nothing: it
 resumes from each file's tail. The window is stated, not closed; the watch
 flags a down archiver so it stays short.
 
-**A deploy opens it.** The archiver runs the webapp's image, so every pin roll
-restarts it at the moment the Deployment rolls. Web pods go Ready 10 to 17 s
-after start (measured 2026-11-26) and the first old pod is told to stop then;
-if the archiver is not back before that pod is gone, its last lines are lost.
-Unmeasured until the dev soak, which must roll the pin: a webapp restart alone
-leaves the archiver up and proves nothing here. If lines are lost, the levers
-are `minReadySeconds` on the webapp Deployment or `updateStrategy: OnDelete` on
-the archiver. Not an Argo sync wave: a broken archiver would then hold up a
-webapp deploy, which the isolation rule forbids.
+**A deploy must not restart the archiver.** It runs the webapp's image, and
+with the default `RollingUpdate` a pin roll restarted it alongside the
+Deployment. On the dev soak's roll (2026-11-30, `sha-405b01b`) the archiver was
+down from 17:20:28 to 17:20:43.7 UTC, the old web pod was gone at 17:20:43.0,
+and its archived file stops before gunicorn's shutdown lines. The StatefulSet
+is therefore `updateStrategy: OnDelete`: a roll leaves the archiver running, and
+a change to `logarchive` itself takes effect when its pod is deleted
+(`kubectl -n <namespace> delete pod <release>-logs-0`, which resumes from each
+file's tail and loses nothing unless a pod is deleted in those 15 s). The watch's
+`logs:` line names the image the archiver runs when it differs from the
+webapp's. `minReadySeconds` on the webapp was the other lever: a timing bet that
+slows every rollout. Not an Argo sync wave either: a broken archiver would then
+hold up a webapp deploy, which the isolation rule forbids.
 
 **Checking a resume.** Compare a pod's file with `kubectl logs --timestamps`
 for the same pod: identical for a finished pod, a prefix for a live one.
