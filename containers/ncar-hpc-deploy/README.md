@@ -120,6 +120,12 @@ together. The host side (`libexec/`) only chooses the image, the binds
 | `quota-reconcile [--dry-run]` | `reconcile-cs` in that Makefile (now Campaign_Store and Destor) |
 | `collectors [args]` (host scrape, then container parse) | `collectors/cron_scripts/run_ncar_collectors.sh` |
 
+Jobs that talk to a database carry their own time limit, inside the container
+(`timeout`, exit 124), so a stalled server cannot hold a tick lock: collectors
+1 min each, `jobhist-sync` 2 min in `rapid` and 30 min in `daily` and `weekly`.
+The limit sits in the job, not in `run_job`: killing the host side releases the
+lock but leaves the container running.
+
 The collectors job has a host half. The container can't ssh between hosts
 (host-based auth needs setuid `ssh-keysign`) or run the PBS client, so
 `prejob_collectors` first has the image print each collector's manifest, and

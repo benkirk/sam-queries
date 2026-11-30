@@ -27,7 +27,7 @@ def read_only_flag(var: str) -> bool:
 
 
 def connect_args(driver: str, require_ssl: bool, application_name: str = None,
-                 read_only: bool = False) -> dict:
+                 read_only: bool = False, statement_timeout_ms: int = 0) -> dict:
     """The DBAPI connect_args for one bind: a bounded connect, SSL in each driver's
     dialect, and on Postgres the application_name pg_stat_activity shows plus the
     libpq settings that make a dead or demoted primary fail fast (SAM_DB_CONNECT_TIMEOUT
@@ -35,7 +35,9 @@ def connect_args(driver: str, require_ssl: bool, application_name: str = None,
     for the OS SYN timeout while csg-postgres rolled, one gthread per probe.
 
     ``read_only`` opens every session read-only and, on Postgres, accepts any server: a writer's
-    ``target_session_attrs=read-write`` refuses a standby and a read-only role default alike."""
+    ``target_session_attrs=read-write`` refuses a standby and a read-only role default alike.
+    ``statement_timeout_ms`` > 0 sets a server-side statement_timeout (Postgres only). It cannot
+    cancel a COMMIT stuck on a WAL flush (2026-11-30 stall): that waits for the failover."""
     timeout = int(os.getenv('SAM_DB_CONNECT_TIMEOUT', '10'))
     if driver.lower() in POSTGRES_DRIVERS:
         args = {
@@ -46,8 +48,13 @@ def connect_args(driver: str, require_ssl: bool, application_name: str = None,
             'keepalives_count': 3,
             'target_session_attrs': 'any' if read_only else 'read-write',
         }
+        options = []
         if read_only:
-            args['options'] = '-c default_transaction_read_only=on'
+            options.append('-c default_transaction_read_only=on')
+        if statement_timeout_ms and statement_timeout_ms > 0:
+            options.append(f'-c statement_timeout={int(statement_timeout_ms)}')
+        if options:
+            args['options'] = ' '.join(options)
         if application_name:
             args['application_name'] = application_name
         if require_ssl:
