@@ -56,6 +56,17 @@ class SAMWebappConfig(SAMConfig):
     DB_BROWSER_ENABLED = os.getenv('DB_BROWSER_ENABLED', '1').lower() in ('1', 'true', 'yes')
     DB_BROWSER_STATEMENT_TIMEOUT_MS = int(os.getenv('DB_BROWSER_STATEMENT_TIMEOUT_MS', '5000'))
 
+    # Server-side statement_timeout (ms) on the webapp's sam and system_status binds when
+    # they are Postgres; MySQL ignores it. Keep both below gunicorn's 120 s and the status one
+    # below the collectors' 30 s read timeout. Slowest legit request (prod, 6 days): sam 5.2 s
+    # total, status 0.8 s. 0 disables. CLI and tasks engines stay unbounded.
+    SAM_DB_STATEMENT_TIMEOUT_MS = int(os.getenv('SAM_DB_STATEMENT_TIMEOUT_MS', '30000'))
+    STATUS_DB_STATEMENT_TIMEOUT_MS = int(os.getenv('STATUS_DB_STATEMENT_TIMEOUT_MS', '10000'))
+
+    # The login's last-seen stamp runs on a background thread, so a stalled status DB
+    # cannot delay a login. 0 runs it inline (tests).
+    LOGIN_SEEN_BACKGROUND = os.getenv('LOGIN_SEEN_BACKGROUND', '1').lower() in ('1', 'true', 'yes')
+
     # Dev-only component gallery (/dev/gallery). When off, the blueprint is not
     # mounted. ProductionConfig flips the default OFF so the public deploy never
     # serves it [PR295 P0-3]; helm sets the env var explicitly either way.
@@ -96,12 +107,10 @@ class SAMWebappConfig(SAMConfig):
     # Per-address cap on the registration POST, on top of the per-IP login
     # tier: nobody can flood a stranger's inbox with verification mail.
     RATELIMIT_REGISTER_EMAIL = os.getenv('RATELIMIT_REGISTER_EMAIL', '3 per hour; 5 per day')
-    # Global ceiling on the registration POST across ALL addresses and IPs
-    # (a fixed limiter key) -- the relay blast-radius bound. Deliberately low:
-    # the per-IP tier is blind until the platform forwards the client IP, so
-    # this is the only cap on breadth abuse (one attacker, many victims). Kept
-    # low so enabling the form cannot open an unbounded mailer; raise it by env
-    # once the human check has soaked (docs/plans/implemented/ACCOUNT_REGISTRATION.md 6).
+    # Global ceiling on the registration POST across ALL addresses and IPs (a
+    # fixed limiter key): the relay blast-radius bound, which per-IP tiers cannot
+    # give against an attacker rotating addresses. Raise it by env once the human
+    # check has soaked (docs/plans/implemented/ACCOUNT_REGISTRATION.md 6).
     RATELIMIT_REGISTER_GLOBAL = os.getenv('RATELIMIT_REGISTER_GLOBAL', '10 per hour; 30 per day')
     # Accept-first EULA gate in front of the public form; 1/true/yes or off.
     # docs/plans/implemented/ACCOUNT_REGISTRATION.md 6.2.
@@ -403,8 +412,7 @@ class ProductionConfig(SAMWebappConfig):
 
     # Default OFF in production -- the anonymous registration form ships dark
     # and is enabled per deployment (docs/plans/implemented/ACCOUNT_REGISTRATION.md).
-    # The EULA gate and the human check (HUMAN_CHECK_PROVIDER) ride along;
-    # client-IP forwarding is still a 6.1 precondition for a public prod form.
+    # The EULA gate and the human check (HUMAN_CHECK_PROVIDER) ride along.
     ACCOUNT_REGISTRATION_ENABLED = os.getenv('ACCOUNT_REGISTRATION_ENABLED', '0').lower() in ('1', 'true', 'yes')
     # Default OFF in production; the chart (helm/values.yaml) opts in, like
     # ACCOUNT_REGISTRATION_ENABLED. Production serves this on with the
@@ -493,6 +501,7 @@ class ProductionConfig(SAMWebappConfig):
 
 class TestingConfig(SAMWebappConfig):
     TESTING = True
+    LOGIN_SEEN_BACKGROUND = False     # a stamp outliving its test would leak into the next
     DEBUG = False
     SESSION_COOKIE_SECURE = False
     WTF_CSRF_ENABLED = False

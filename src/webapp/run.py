@@ -58,6 +58,7 @@ from webapp.api.v1.disk_quota import bp as api_disk_quota_bp
 from webapp.api.v1.wallclock_exemption import bp as api_wallclock_exemption_bp
 from webapp.api.v1.admin import bp as api_admin_bp
 from webapp.api.v1.xras_notes import bp as api_xras_notes_bp
+from webapp.api.v1.xras_award_audit import bp as api_xras_award_audit_bp
 from webapp.api.xras import bp as api_xras_bp
 from webapp.api.ldapsync import bp as api_ldapsync_bp
 from webapp.api.heuv import bp as api_heuv_bp
@@ -126,7 +127,8 @@ def create_app(*, config_overrides: dict | None = None):
     pod_id = os.environ.get('HOSTNAME') or socket.gethostname()
     engine_options['connect_args'] = sam.session.connect_args(
         cfg.SAM_DB_DRIVER, cfg.SAM_DB_REQUIRE_SSL, application_name=f'sam-webapp:{pod_id}:sam',
-        read_only=sam.session.read_only_flag('SAM_DB_READ_ONLY'))
+        read_only=sam.session.read_only_flag('SAM_DB_READ_ONLY'),
+        statement_timeout_ms=cfg.SAM_DB_STATEMENT_TIMEOUT_MS)
 
     app.config['SQLALCHEMY_ENGINE_OPTIONS'] = engine_options
 
@@ -148,7 +150,8 @@ def create_app(*, config_overrides: dict | None = None):
     status_pool['connect_args'] = sam.session.connect_args(
         os.getenv('STATUS_DB_DRIVER', 'mysql'), status_require_ssl,
         application_name=f'sam-webapp:{pod_id}:system_status',
-        read_only=sam.session.read_only_flag('STATUS_DB_READ_ONLY'))
+        read_only=sam.session.read_only_flag('STATUS_DB_READ_ONLY'),
+        statement_timeout_ms=cfg.STATUS_DB_STATEMENT_TIMEOUT_MS)
 
     app.config['SQLALCHEMY_BINDS'] = {
         # Dict form lets us override engine options per bind (Flask-SQLAlchemy
@@ -467,6 +470,7 @@ def create_app(*, config_overrides: dict | None = None):
     app.register_blueprint(api_wallclock_exemption_bp, url_prefix='/api/v1/wallclock_exemption')
     app.register_blueprint(api_admin_bp, url_prefix='/api/v1/admin')
     app.register_blueprint(api_xras_notes_bp, url_prefix='/api/v1/xras')
+    app.register_blueprint(api_xras_award_audit_bp, url_prefix='/api/v1/xras')
     # XRAS's prefix is legacy's, mapped by web.xml to a dedicated DispatcherServlet
     # at /api/xras/*; the identity sync below is the other surface outside /api/v1.
     app.register_blueprint(api_xras_bp, url_prefix='/api/xras/v1')

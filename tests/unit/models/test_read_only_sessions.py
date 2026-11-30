@@ -1,4 +1,4 @@
-"""SAM_DB_READ_ONLY / STATUS_DB_READ_ONLY against the real test database (HPC_LANE_ENV_LAYERING.md § 5)."""
+"""sam.session.connect_args: read-only sessions (HPC_LANE_ENV_LAYERING.md § 5) and the statement timeout."""
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError, OperationalError
@@ -43,5 +43,31 @@ def test_read_write_target_refuses_a_read_only_session(test_db_url):
     try:
         with pytest.raises(OperationalError, match='read-only'):
             eng.connect().close()
+    finally:
+        eng.dispose()
+
+
+def test_statement_timeout_joins_read_only_in_one_options_string():
+    args = connect_args('postgresql', False, read_only=True, statement_timeout_ms=10000)
+    assert args['options'] == '-c default_transaction_read_only=on -c statement_timeout=10000'
+    assert connect_args('postgresql', False, statement_timeout_ms=10000)['options'] == '-c statement_timeout=10000'
+
+
+def test_no_statement_timeout_means_no_options():
+    assert 'options' not in connect_args('postgresql', False)
+    assert 'options' not in connect_args('postgresql', False, statement_timeout_ms=0)
+
+
+def test_mysql_ignores_the_statement_timeout():
+    args = connect_args('mysql', False, statement_timeout_ms=10000)
+    assert 'options' not in args and 'statement_timeout' not in str(args)
+
+
+@pytest.mark.postgres_only
+def test_the_server_applies_the_statement_timeout(test_db_url):
+    _, eng = _engine(test_db_url, statement_timeout_ms=1234)
+    try:
+        with eng.connect() as conn:
+            assert conn.execute(text('SHOW statement_timeout')).scalar() == '1234ms'
     finally:
         eng.dispose()
