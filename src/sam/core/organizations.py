@@ -529,7 +529,7 @@ class MnemonicCode(Base, TimestampMixin, ActiveFlagMixin, SessionMixin):
     request_overrides = relationship('XrasRequestOverride', back_populates='mnemonic_code')
 
     @staticmethod
-    def _soft_key(text: str) -> str:
+    def soft_key(text: str) -> str:
         """Casefolded key tolerant of the &/and and Lab/Laboratory drift only."""
         key = (text or '').casefold()
         for pat, repl in _MNEMONIC_SOFT_SUBS:
@@ -552,7 +552,7 @@ class MnemonicCode(Base, TimestampMixin, ActiveFlagMixin, SessionMixin):
         soft: dict = {}
         collided: set = set()
         for mc in rows:
-            key = cls._soft_key(mc.description)
+            key = cls.soft_key(mc.description)
             if key in exact:                        # a real description owns it
                 continue
             if soft.get(key, mc.code) != mc.code:
@@ -606,7 +606,7 @@ class MnemonicCode(Base, TimestampMixin, ActiveFlagMixin, SessionMixin):
         code = lookup.get((name or '').casefold())
         if code:
             return code
-        soft_key = MnemonicCode._soft_key(name or '')
+        soft_key = MnemonicCode.soft_key(name or '')
         return lookup.get(soft_key) or (getattr(lookup, 'soft', None) or {}).get(soft_key)
 
     @staticmethod

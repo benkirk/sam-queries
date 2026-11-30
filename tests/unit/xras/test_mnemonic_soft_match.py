@@ -78,7 +78,7 @@ class TestSoftKeyIsInjective:
         exact = {mc.description.casefold() for mc in rows}
         by_soft = {}
         for mc in rows:
-            key = MnemonicCode._soft_key(mc.description)
+            key = MnemonicCode.soft_key(mc.description)
             if key in exact:                       # exact owns it — not a soft alias
                 continue
             by_soft.setdefault(key, set()).add(mc.code)
