@@ -1167,12 +1167,12 @@ class TestRepostWaitMode:
         assert result.exit_code == EXIT_SUCCESS
         assert 'No refused posts in the window.' in result.output
 
-    def test_days_sets_the_window(self, runner, cli_session):
+    def test_last_sets_the_window(self, runner, cli_session):
         result = runner.invoke(cli, ['--format', 'json', 'xras', '--repost-wait',
-                                     '--days', '7', '--until', '2040-01-08'])
+                                     '--last', '7d', '--until', '2040-01-08'])
         assert json.loads(result.stdout)['since'] == '2040-01-01 00:00'
 
-    @pytest.mark.parametrize('flag', [['--days', '7'], ['--since', '2031-06-01'],
+    @pytest.mark.parametrize('flag', [['--since', '2031-06-01'], ['--until', '2031-07-01'],
                                       ['--episodes']])
     def test_window_flags_require_the_mode(self, runner, cli_session, flag):
         result = runner.invoke(cli, ['xras', *flag])
