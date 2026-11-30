@@ -56,6 +56,17 @@ class SAMWebappConfig(SAMConfig):
     DB_BROWSER_ENABLED = os.getenv('DB_BROWSER_ENABLED', '1').lower() in ('1', 'true', 'yes')
     DB_BROWSER_STATEMENT_TIMEOUT_MS = int(os.getenv('DB_BROWSER_STATEMENT_TIMEOUT_MS', '5000'))
 
+    # Server-side statement_timeout (ms) on the webapp's sam and system_status binds when
+    # they are Postgres; MySQL ignores it. Keep both below gunicorn's 120 s and the status one
+    # below the collectors' 30 s read timeout. Slowest legit request (prod, 6 days): sam 5.2 s
+    # total, status 0.8 s. 0 disables. CLI and tasks engines stay unbounded.
+    SAM_DB_STATEMENT_TIMEOUT_MS = int(os.getenv('SAM_DB_STATEMENT_TIMEOUT_MS', '30000'))
+    STATUS_DB_STATEMENT_TIMEOUT_MS = int(os.getenv('STATUS_DB_STATEMENT_TIMEOUT_MS', '10000'))
+
+    # The login's last-seen stamp runs on a background thread, so a stalled status DB
+    # cannot delay a login. 0 runs it inline (tests).
+    LOGIN_SEEN_BACKGROUND = os.getenv('LOGIN_SEEN_BACKGROUND', '1').lower() in ('1', 'true', 'yes')
+
     # Dev-only component gallery (/dev/gallery). When off, the blueprint is not
     # mounted. ProductionConfig flips the default OFF so the public deploy never
     # serves it [PR295 P0-3]; helm sets the env var explicitly either way.
@@ -490,6 +501,7 @@ class ProductionConfig(SAMWebappConfig):
 
 class TestingConfig(SAMWebappConfig):
     TESTING = True
+    LOGIN_SEEN_BACKGROUND = False     # a stamp outliving its test would leak into the next
     DEBUG = False
     SESSION_COOKIE_SECURE = False
     WTF_CSRF_ENABLED = False

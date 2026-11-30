@@ -8,11 +8,13 @@ case "${NCAR_HOST}" in
 esac
 mode="${1:-rapid}"; shift
 case "${mode}" in
-    rapid)  sync_args=(--verbose --today --incremental) ;;
-    daily)  sync_args=(--last 2d --upsert) ;;
-    weekly) sync_args=(--last 14d --upsert) ;;
+    rapid)  sync_args=(--verbose --today --incremental) limit=2m ;;
+    daily)  sync_args=(--last 2d --upsert) limit=30m ;;
+    weekly) sync_args=(--last 14d --upsert) limit=30m ;;
     *) echo "ERROR: mode must be rapid|daily|weekly, not '${mode}'" >&2; exit 2 ;;
 esac
 [[ -d "${log_path}" ]] || { echo "ERROR: ${log_path} not visible in the container" >&2; exit 2; }
+# A stalled DB primary hangs inserts with no error (2026-11-30), and a hung rapid run holds the
+# tick lock, skipping every collector run. Normal: rapid 2-4 s, weekly under 1 min. Timeout: exit 124.
 TIMEFORMAT='(%3R seconds elapsed)'
-time jobhist-sync -m "${NCAR_HOST}" -l "${log_path}" "${sync_args[@]}" "$@"
+time timeout --kill-after=30s "${limit}" jobhist-sync -m "${NCAR_HOST}" -l "${log_path}" "${sync_args[@]}" "$@"
