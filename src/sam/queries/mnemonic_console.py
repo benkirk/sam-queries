@@ -223,7 +223,7 @@ def _entity_for_suggest(session, description) -> tuple:
     if org:
         return org.name, org.acronym
     probe = _MnemonicLookup({key: 'HIT'})
-    probe.soft = {MnemonicCode._soft_key(d): 'HIT'}
+    probe.soft = {MnemonicCode.soft_key(d): 'HIT'}
     for o in session.query(Organization).filter(Organization.is_active):
         if MnemonicCode.resolve_for_organization(o, probe, walk_parents=False) == 'HIT':
             return o.name, o.acronym
@@ -304,7 +304,7 @@ def describes_live_entity(session, description) -> Optional[Dict[str, Any]]:
     if org:
         return {'kind': 'organization', 'name': org.name}
     probe = _MnemonicLookup({key: 'HIT'})
-    probe.soft = {MnemonicCode._soft_key(d): 'HIT'}
+    probe.soft = {MnemonicCode.soft_key(d): 'HIT'}
     for o in session.query(Organization).filter(Organization.is_active):
         if MnemonicCode.resolve_for_organization(o, probe, walk_parents=False) == 'HIT':
             return {'kind': 'organization', 'name': o.name}

@@ -220,6 +220,7 @@ def _stamp(episode: WaitEpisode, blocker: Blocker, when: Optional[datetime], sou
 
 def _clearings(session: Session, episodes: Sequence[WaitEpisode], until: datetime) -> None:
     from sam.core.account_requests import AccountRequest
+    from sam.core.organizations import MnemonicCode
     from sam.core.users import User
     from sam.integration.xras import XrasRemediationEvent
     from sam.projects.contracts import Contract
@@ -280,7 +281,7 @@ def _clearings(session: Session, episodes: Sequence[WaitEpisode], until: datetim
                     _stamp(e, b, codes.get(('exact', name.casefold())),
                            'mnemonic_code.creation_time', until)
                     if soft:
-                        _stamp(e, b, codes.get(('soft', _soft_key(name))),
+                        _stamp(e, b, codes.get(('soft', MnemonicCode.soft_key(name))),
                                'mnemonic_code.creation_time', until)
             elif b.kind == 'contract':
                 for key in (e.request_id, e.request_number, e.projcode):
@@ -336,11 +337,6 @@ def _overrides(session: Session, episodes: Sequence[WaitEpisode]) -> Dict[Tuple,
     return found
 
 
-def _soft_key(name: str) -> str:
-    from sam.core.organizations import MnemonicCode
-    return MnemonicCode._soft_key(name)
-
-
 def _mnemonic_names(message: str) -> Tuple[List[str], bool]:
     """The descriptions that would resolve a mnemonic line, and whether the soft match applies.
 
@@ -372,7 +368,8 @@ def _new_mnemonic_codes(session: Session, episodes: Sequence[WaitEpisode],
                                             MnemonicCode.creation_time)
                               .filter(MnemonicCode.creation_time >= min(starts),
                                       MnemonicCode.creation_time <= until)):
-        for key in (('exact', description.casefold()), ('soft', _soft_key(description))):
+        for key in (('exact', description.casefold()),
+                    ('soft', MnemonicCode.soft_key(description))):
             found[key] = min(when, found.get(key, when))
     return found
 
