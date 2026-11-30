@@ -1,6 +1,7 @@
 """Authentication blueprint for login/logout functionality."""
 
 import logging
+import threading
 from urllib.parse import urlencode
 
 from flask import (
@@ -27,20 +28,35 @@ logger = logging.getLogger(__name__)
 bp = Blueprint('auth', __name__, url_prefix='/auth')
 
 
-def _record_login_seen(username):
-    """Stamp the last-seen ledger on its own status session; never blocks a login.
-
-    Called only from real logins: impersonation and dev auto-login also call
-    login_user, which is why this is not a user_logged_in signal handler.
-    """
+def _stamp_login_seen(engine, username):
     from system_status.queries.last_seen import WEBAPP_SYSTEM, record_seen_at
     from system_status.timeutil import utcnow_naive
     try:
-        with Session(db.engines['system_status']) as status_session:
+        with Session(engine) as status_session:
             record_seen_at(status_session, 'webapp', WEBAPP_SYSTEM, [username], utcnow_naive())
             status_session.commit()
     except Exception:
         logger.exception("last-seen ledger write failed for login: user=%s", username)
+
+
+def _record_login_seen(username):
+    """Stamp the last-seen ledger on its own status session; a login never waits for it.
+
+    Called only from real logins: impersonation and dev auto-login also call
+    login_user, which is why this is not a user_logged_in signal handler.
+    """
+    try:
+        engine = db.engines['system_status']
+    except Exception:
+        logger.exception("last-seen ledger unavailable for login: user=%s", username)
+        return
+    if not current_app.config['LOGIN_SEEN_BACKGROUND']:
+        return _stamp_login_seen(engine, username)
+    # WARNING: a thread, not call_on_close. Logins waited 14-28 min inside this write when the
+    # status primary stalled (2026-11-30), and gthread holds the upstream connection through
+    # close(), so the next request the ingress sends on it would hang instead.
+    threading.Thread(target=_stamp_login_seen, args=(engine, username),
+                     name='login-last-seen', daemon=True).start()
 
 
 def _redirect_for_role(auth_user):

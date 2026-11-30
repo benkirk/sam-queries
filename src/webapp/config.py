@@ -63,6 +63,10 @@ class SAMWebappConfig(SAMConfig):
     SAM_DB_STATEMENT_TIMEOUT_MS = int(os.getenv('SAM_DB_STATEMENT_TIMEOUT_MS', '30000'))
     STATUS_DB_STATEMENT_TIMEOUT_MS = int(os.getenv('STATUS_DB_STATEMENT_TIMEOUT_MS', '10000'))
 
+    # The login's last-seen stamp runs on a background thread, so a stalled status DB
+    # cannot delay a login. 0 runs it inline (tests).
+    LOGIN_SEEN_BACKGROUND = os.getenv('LOGIN_SEEN_BACKGROUND', '1').lower() in ('1', 'true', 'yes')
+
     # Dev-only component gallery (/dev/gallery). When off, the blueprint is not
     # mounted. ProductionConfig flips the default OFF so the public deploy never
     # serves it [PR295 P0-3]; helm sets the env var explicitly either way.
@@ -497,6 +501,7 @@ class ProductionConfig(SAMWebappConfig):
 
 class TestingConfig(SAMWebappConfig):
     TESTING = True
+    LOGIN_SEEN_BACKGROUND = False     # a stamp outliving its test would leak into the next
     DEBUG = False
     SESSION_COOKIE_SECURE = False
     WTF_CSRF_ENABLED = False
