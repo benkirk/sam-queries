@@ -9,7 +9,7 @@ import logging
 from flask import Blueprint, jsonify
 
 from sam.schemas.xras_award_audit import AwardAuditSchema
-from webapp.api.access_control import require_project_access
+from webapp.api.access_control import require_project_member_access
 from webapp.api.helpers import register_error_handlers
 from webapp.extensions import db
 from webapp.utils.api_auth import login_or_token_required
@@ -29,8 +29,10 @@ def _unavailable(reason: str, message: str):
 
 
 @bp.route('/award-audit/<projcode>', methods=['GET'])
+# One permission admits a key or a session. The outer check runs first, so the
+# inner decorator's membership arm never admits a member who lacks it.
 @login_or_token_required(Permission.VIEW_XRAS_AWARD_AUDIT)
-@require_project_access
+@require_project_member_access(Permission.VIEW_XRAS_AWARD_AUDIT)
 def get_award_audit(project):
     """The award audit for one SAM project, expired awards included; 503 when XRAS cannot be asked."""
     from sam.integration.xras_api import XrasApiNotConfigured, XrasSourceUnavailable

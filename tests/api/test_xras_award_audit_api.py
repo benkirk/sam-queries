@@ -70,7 +70,7 @@ class TestDbMode:
     @pytest.fixture
     def keys(self, app, monkeypatch):
         h = bcrypt.hashpw(b'pw', bcrypt.gensalt(rounds=4)).decode()
-        monkeypatch.setitem(app.config, 'API_KEYS', {'heuv': h, 'ssg': h})
+        monkeypatch.setitem(app.config, 'API_KEYS', {'heuv': h, 'ssg': h, 'arc': h})
         monkeypatch.setitem(app.config, 'RBAC_SOURCE', 'db')
         monkeypatch.setitem(app.config, 'RBAC_DB_TTL', 60)
         monkeypatch.setattr(rbac, '_DB_CACHE', {'at': None, 'catalog': None})
@@ -78,7 +78,8 @@ class TestDbMode:
             [RoleDef('api_systems_integration', frozenset({Permission.VIEW_PROJECTS}))],
             [GrantDef('apikey', 'ssg', role='api_systems_integration'),
              GrantDef('apikey', 'heuv', role='api_systems_integration'),
-             GrantDef('apikey', 'heuv', permission=Permission.VIEW_XRAS_AWARD_AUDIT)],
+             GrantDef('apikey', 'heuv', permission=Permission.VIEW_XRAS_AWARD_AUDIT),
+             GrantDef('apikey', 'arc', permission=Permission.VIEW_XRAS_AWARD_AUDIT)],
             source='db'))
         api_auth._DB_KEY_CACHE.update(at=None, map={})
         api_auth._VERIFY_CACHE.clear()
@@ -96,6 +97,10 @@ class TestDbMode:
     def test_the_granted_key_reaches_the_route(self, client, keys, active_project):
         resp = client.get(URL.format(active_project.projcode), headers=_basic('heuv', 'pw'))
         assert resp.status_code == 503   # admitted; XRAS is unconfigured under test
+
+    def test_the_audit_permission_alone_admits_a_key(self, client, keys, active_project):
+        resp = client.get(URL.format(active_project.projcode), headers=_basic('arc', 'pw'))
+        assert resp.status_code == 503   # admitted without view_projects
 
 
 class TestNotFoundAndUnavailable:
