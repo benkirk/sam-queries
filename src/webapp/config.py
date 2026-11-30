@@ -57,9 +57,9 @@ class SAMWebappConfig(SAMConfig):
     DB_BROWSER_STATEMENT_TIMEOUT_MS = int(os.getenv('DB_BROWSER_STATEMENT_TIMEOUT_MS', '5000'))
 
     # Server-side statement_timeout (ms) on the webapp's sam and system_status binds when
-    # they are Postgres; MySQL ignores it. Keep below the collectors' 30 s read timeout and
-    # gunicorn's 120 s. Slowest legit request (prod, 6 days): sam 5.2 s total, status 0.8 s.
-    # 0 disables. CLI and tasks engines stay unbounded.
+    # they are Postgres; MySQL ignores it. Keep both below gunicorn's 120 s and the status one
+    # below the collectors' 30 s read timeout. Slowest legit request (prod, 6 days): sam 5.2 s
+    # total, status 0.8 s. 0 disables. CLI and tasks engines stay unbounded.
     SAM_DB_STATEMENT_TIMEOUT_MS = int(os.getenv('SAM_DB_STATEMENT_TIMEOUT_MS', '30000'))
     STATUS_DB_STATEMENT_TIMEOUT_MS = int(os.getenv('STATUS_DB_STATEMENT_TIMEOUT_MS', '10000'))
 
