@@ -136,6 +136,9 @@ class Permission(Enum):
     # GET /api/v1/xras/award-audit/<projcode>: XRAS awarded vs SAM allocated, one project.
     # Its own permission so a key reads the audit without VIEW_XRAS's triage surfaces.
     VIEW_XRAS_AWARD_AUDIT = "view_xras_award_audit"
+    # GET /api/v1/storage/actions: the quota work SAM wants HSG to do. ``view_`` puts it
+    # in ALL_VIEW, so the operator bundles read it by session; a key needs a grant.
+    VIEW_STORAGE_ACTIONS = "view_storage_actions"
     # The HPC account-request queue (Admin -> Accounts) and the project-side
     # invitation surface. ``manage_`` on purpose: SAM never creates accounts,
     # so the holder works a worklist handed to NUSD, and a project's lead or

@@ -415,3 +415,70 @@ def load_all(sam_session: Session, status_session: Session, *, now: datetime,
     """:func:`load_resource` for every trusted source, or ``only`` one."""
     return [load_resource(sam_session, status_session, name, now=now, scope=scope)
             for name in TRUSTED_SOURCES if only is None or name == only]
+
+
+#: The API's vocabulary, in listing order: the digest's sections, then expiry.
+ACTIONS = ('create', 'adjust', 'split', 'expire', 'restore')
+_TICKETED_ACTIONS = ('create', 'adjust', 'split')
+
+
+def _tib(x) -> Optional[float]:
+    return None if x is None else round(x, 2)
+
+
+def _day(x) -> Optional[str]:
+    return x.date().isoformat() if isinstance(x, datetime) else x.isoformat() if x else None
+
+
+def _action_row(i: DriftItem, plan: ResourcePlan) -> dict:
+    ticketed = i.action in _TICKETED_ACTIONS
+    key = plan.tickets.get(i.account_id) if ticketed else None
+    return {
+        'action': i.action, 'projcode': i.projcode, 'facility': i.facility, 'lead': i.lead,
+        'target_tib': _tib(i.target_tib) if i.action != 'expire' else None,
+        'current_tib': _tib(i.quota_tib), 'usage_tib': _tib(i.usage_tib), 'files': i.files,
+        'filesets': [{'path': f['path'], 'projcode': f['projcode'],
+                      'limit_tib': _tib(f['limit_tib'])} for f in i.filesets],
+        'changed': _day(i.held_since), 'comment': (i.change_comment or '').strip() or None,
+        'allocation_end': _day(i.end_date or i.last_end_date),
+        'days_since_end': i.days_since_end, 'hidden_on': _day(i.hidden_on),
+        'expired_dirs': i.expired_dirs,
+        'ticket': key if key != 'pending' else None,
+        'prior_ticket': plan.prior.get(i.account_id) if ticketed else None,
+    }
+
+
+def _hidden_row(i: DriftItem) -> dict:
+    return {'projcode': i.projcode, 'facility': i.facility,
+            'path': i.filesets[0]['path'] if i.filesets else None,
+            'hidden_on': _day(i.hidden_on), 'expired_dirs': i.expired_dirs,
+            'current_tib': _tib(i.quota_tib), 'usage_tib': _tib(i.usage_tib), 'files': i.files,
+            'allocation_end': _day(i.last_end_date), 'days_since_end': i.days_since_end}
+
+
+def _resource_actions(d: ResourceDrift, facilities: frozenset) -> dict:
+    # A refused report lists nothing: absent items would read as done, and HSG would redo work.
+    usable = d.status.reason is None
+    items = [i for i in d.items if not facilities or (i.facility or '').upper() in facilities]
+    items = items if usable else []
+    actions = sorted((i for i in items if i.action),
+                     key=lambda i: (ACTIONS.index(i.action), i.facility or '', i.projcode))
+    hidden = sorted((i for i in items if i.state == 'hidden'),
+                    key=lambda i: (i.facility or '', i.projcode))
+    counts = {a: sum(i.action == a for i in actions) for a in ACTIONS}
+    counts['hidden'] = len(hidden)
+    counts['unverified'] = sum(i.state == 'past_grace' and i.hidden is None for i in items)
+    return {'resource': d.resource, 'source': d.source,
+            'snapshot_date': d.status.snapshot_date, 'generated_at': d.status.generated_at,
+            'age_days': d.status.age_days, 'usable': usable, 'reason': d.status.reason,
+            'expiry_probe': (d.body or {}).get('expiry_probe'), 'counts': counts,
+            'actions': [_action_row(i, d.plan) for i in actions],
+            'hidden': [_hidden_row(i) for i in hidden]}
+
+
+def build_actions(drifts: Iterable[ResourceDrift], facilities: frozenset, *,
+                  facility_source: str, now: datetime) -> dict:
+    """``GET /api/v1/storage/actions``' payload; ``facilities`` empty means every facility."""
+    return {'kind': 'storage_actions', 'as_of': now.replace(microsecond=0).isoformat(),
+            'facilities': sorted(facilities), 'facility_source': facility_source,
+            'resources': [_resource_actions(d, facilities) for d in drifts]}

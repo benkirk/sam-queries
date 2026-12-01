@@ -308,3 +308,22 @@ class TestHiddenFilesets:
         plan = sd.plan_resource(items, [], closed_tickets=set(), matched_projcodes=set(),
                                 scope=frozenset())
         assert plan.file == []
+
+
+class TestBuildActions:
+
+    def test_ticket_items_carry_open_and_prior_keys(self):
+        status = sd.report_status({'snapshot_date': NOW.isoformat()}, NOW.date())
+        items = [_item(1, 5.0), _item(2, 7.0, category='allocation_without_quota'),
+                 _item(3, 9.0, shape='subtree'), _item(4, 3.0, state='review'),
+                 _item(5, 4.0, facility='NCAR')]
+        plan = sd.ResourcePlan(tickets={1: 'RC-1', 2: 'pending'}, prior={2: 'RC-0'})
+        drift = sd.ResourceDrift(resource='R', source='s', status=status, body={}, items=items,
+                                 plan=plan)
+        data = sd.build_actions([drift], frozenset({'UNIV'}), facility_source='request', now=NOW)
+        [r] = data['resources']
+        assert [(a['action'], a['projcode'], a['ticket'], a['prior_ticket']) for a in r['actions']] == [
+            ('create', 'P2', None, 'RC-0'), ('adjust', 'P1', 'RC-1', None), ('split', 'P3', None, None)]
+        assert r['counts'] == {'create': 1, 'adjust': 1, 'split': 1, 'expire': 0, 'restore': 0,
+                               'hidden': 0, 'unverified': 0}
+        assert (data['facilities'], data['facility_source']) == (['UNIV'], 'request')

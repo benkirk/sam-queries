@@ -62,6 +62,14 @@ from .charges import (
 )
 from .jobs import CompJobSchema
 from .disk_quota import DiskQuotaSchema
+from .storage_actions import (
+    StorageActionSchema,
+    StorageActionsSchema,
+    StorageExpiryProbeSchema,
+    StorageFilesetSchema,
+    StorageHiddenSchema,
+    StorageResourceSchema,
+)
 from .heuv import (
     AccessibleResourceSchema,
     AssignedProjectSchema,
@@ -112,6 +120,13 @@ __all__ = [
     'CompJobSchema',
     # Disk-quota schema (legacy shape via data_key)
     'DiskQuotaSchema',
+    # Storage actions API (a derived dict, snake_case)
+    'StorageActionSchema',
+    'StorageActionsSchema',
+    'StorageExpiryProbeSchema',
+    'StorageFilesetSchema',
+    'StorageHiddenSchema',
+    'StorageResourceSchema',
     # HEUV API schemas (legacy shape via data_key)
     'AccessibleResourceSchema',
     'AssignedProjectSchema',
