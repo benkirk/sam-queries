@@ -95,20 +95,18 @@ class WaitEpisode:
         }
 
     def as_dict(self, until: datetime) -> Dict[str, Any]:
-        def iso(v):
-            return v.isoformat(sep=' ', timespec='minutes') if v else None
         hours = {k: _hours(v) for k, v in self.phases(until).items()}
         return {
             'request_id': self.request_id, 'request_number': self.request_number,
             'action_type': self.action_type, 'action_ids': list(self.action_ids),
-            'refusals': self.refusals, 'first_refused': iso(self.first_refused),
-            'last_refused': iso(self.last_refused), 'cleared_at': iso(self.cleared_at),
-            'applied_at': iso(self.applied_at), 'applied_log_id': self.applied_log_id,
+            'refusals': self.refusals, 'first_refused': self.first_refused,
+            'last_refused': self.last_refused, 'cleared_at': self.cleared_at,
+            'applied_at': self.applied_at, 'applied_log_id': self.applied_log_id,
             'linked_by': self.linked_by, 'projcode': self.projcode,
-            'ticket_key': self.ticket_key, 'ticket_opened': iso(self.ticket_opened),
-            'repost_asked': iso(self.repost_asked),
+            'ticket_key': self.ticket_key, 'ticket_opened': self.ticket_opened,
+            'repost_asked': self.repost_asked,
             'blockers': [{'kind': b.kind, 'subject': b.subject,
-                          'cleared_at': iso(b.cleared_at), 'source': b.source}
+                          'cleared_at': b.cleared_at, 'source': b.source}
                          for b in self.blockers],
             'hours': hours,
         }
@@ -459,8 +457,8 @@ def repost_wait_report(session: Session, *, since: datetime,
     waiting = [e for e in episodes if e.applied_at is None]
     cleared_waiting = [e for e in waiting if e.cleared_at is not None]
     report = {
-        'since': since.isoformat(sep=' ', timespec='minutes'),
-        'until': until.isoformat(sep=' ', timespec='minutes'),
+        'since': since,
+        'until': until,
         'overall': _group(episodes, until),
         'by_action_type': {k: _group(v, until) for k, v in sorted(by_type.items())},
         'by_blocker': {k: dict(_group(by_kind[k], until), **_blocker_group(by_kind[k], k))
