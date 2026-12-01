@@ -1,6 +1,7 @@
 #!/bin/bash
-# Report-only quota reconcile after the disk ingest: SAM disk allocations against filesystem
+# Report-only hourly quota reconcile: SAM disk allocations against filesystem
 # quotas, one JSON report per source in $NHD_STATE/quota-reconcile/ plus <R>.<key>.latest.json.
+# Destor reads the live lfs snapshot the host half writes (prejob_quota_reconcile).
 # A source reruns only when its file is newer than its latest report. Writes are blocked three
 # ways: no argument but --dry-run, JSON mode refuses the write flags, and with no
 # env.quota-reconcile overlay the job runs on the lane's read-only database role.
@@ -8,6 +9,7 @@
 # Usage: quota-reconcile.sh [--dry-run]
 USAGE_DIR=${USAGE_DIR:-/glade/u/hdig/project_user_usage}
 QUOTA_JSON=${QUOTA_JSON:-/glade/u/hdig/gladequota/cs_usage.json}
+DESC1_JSON=${DESC1_JSON:-${NHD_STATE:-.}/quota/desc1_usage.json}
 OUT="${NHD_STATE:-.}/quota-reconcile"
 TIMEFORMAT='(%3R seconds elapsed)'
 export COLUMNS=1024
@@ -40,7 +42,10 @@ PY
 rc=0
 while read -r key resource kind mount; do
     if [[ "${kind}" == json ]]; then
-        src=${QUOTA_JSON}
+        case "${key}" in
+            glade-json) src=${QUOTA_JSON} ;;
+            desc1-json) src=${DESC1_JSON} ;;
+        esac
     else
         src=$(ls -t "${USAGE_DIR}"/acct."${key}".????-??-?? 2>/dev/null | head -1)
     fi
@@ -57,7 +62,8 @@ while read -r key resource kind mount; do
     tmp=$(mktemp "${work}/.${tag}.XXXXXX") || { rc=2; continue; }
     echo "# ${tag}: ${src} ${verify[*]}"
     time sam-admin --format json accounting --reconcile-quotas "${src}" \
-            --resource "${resource}" "${verify[@]}" > "${tmp}" 2> "${tmp}.err"; s=$?
+            --resource "${resource}" --source-key "${key}" "${verify[@]}" \
+            > "${tmp}" 2> "${tmp}.err"; s=$?
     cat "${tmp}.err"
     if (( s != 0 )); then
         # The acct files gain quota columns from 2026-10-17; an older file is not a failure.
@@ -80,7 +86,7 @@ while read -r key resource kind mount; do
 done <<'MAP'
 glade-json Campaign_Store json /gpfs/csfs1
 glade      Campaign_Store acct /gpfs/csfs1
-desc1      Destor         acct /lustre/desc1
+desc1-json Destor         json /lustre/desc1
 MAP
 
 (( dry )) || find "${OUT}" -name '*.json' -type f -mtime +"${QUOTA_REPORT_DAYS:-90}" -delete

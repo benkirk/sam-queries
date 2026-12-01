@@ -357,6 +357,15 @@ def contracts(ctx: Context, validate, audit_all, check_sources, limit,
               help='[reconcile] Check fileset/ProjectDirectory paths on disk')
 @click.option('--verify-host', 'verify_host', type=str, default=None, metavar='HOST',
               help='[reconcile] SSH host to use for --verify-paths (default: auto-detect)')
+@click.option('--facility', 'facilities', multiple=True, metavar='FACILITY',
+              help='[reconcile] Only projects in this facility (repeatable); narrows the '
+                   'report and both write flags')
+@click.option('--project', 'projcodes', multiple=True, metavar='PROJCODE',
+              help='[reconcile] Only this project (repeatable); narrows the report and both '
+                   'write flags')
+@click.option('--source-key', 'source_key', default=None, metavar='KEY',
+              help='[reconcile] Label the report with its quota source (the lane passes '
+                   'glade-json, desc1-json, ...)')
 @format_option
 @pass_context
 def accounting(ctx: Context, comp, disk, reconcile_quotas, resource,
@@ -368,6 +377,7 @@ def accounting(ctx: Context, comp, disk, reconcile_quotas, resource,
                start, end, date_str, today_flag, last,
                dry_run, update_accounting_system, deactivate_orphaned,
                force, verify_paths, verify_host,
+               facilities, projcodes, source_key,
                skip_errors, create_queues, chunk_size,
                include_deleted_accounts, verbose):
     """Post charge summaries into SAM, or reconcile allocations against quota truth.
@@ -411,6 +421,8 @@ def accounting(ctx: Context, comp, disk, reconcile_quotas, resource,
     if reconcile_mode and charge_mode:
         usage_error(ctx, "Error: --reconcile-quotas is mutually exclusive with --comp/--disk")
 
+    if (facilities or projcodes or source_key) and not reconcile_mode:
+        usage_error(ctx, "Error: --facility/--project/--source-key require --reconcile-quotas")
     if (verify_paths or verify_host) and not reconcile_mode:
         usage_error(ctx, "Error: --verify-paths/--verify-host require --reconcile-quotas")
     if verify_host and not verify_paths:
@@ -456,6 +468,9 @@ def accounting(ctx: Context, comp, disk, reconcile_quotas, resource,
             force=force,
             verify_paths=verify_paths,
             verify_host=verify_host,
+            facilities=facilities,
+            projcodes=projcodes,
+            source_key=source_key,
         )
         sys.exit(exit_code)
 

@@ -45,6 +45,9 @@ class AccountingAdminCommand(CompIngestMixin, DiskIngestMixin, QuotaReconcileMix
         force: bool = False,
         verify_paths: bool = False,
         verify_host: Optional[str] = None,
+        facilities: tuple = (),
+        projcodes: tuple = (),
+        source_key: Optional[str] = None,
         skip_errors: bool = False,
         create_queues: bool = False,
         chunk_size: int = 500,
@@ -70,6 +73,9 @@ class AccountingAdminCommand(CompIngestMixin, DiskIngestMixin, QuotaReconcileMix
                 force=force,
                 verify_paths=verify_paths,
                 verify_host=verify_host,
+                facilities=facilities,
+                projcodes=projcodes,
+                source_key=source_key,
             )
         if comp:
             return self._run_comp(

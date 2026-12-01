@@ -26,13 +26,15 @@ lanes/<lane>/
   env.sam-admin       0640 csgteam (+ setfacl per group): the SAM writer (etc/env.sam-admin.example)
   env.accounting-*    symlinks to env.sam-admin
   env.collectors      0600: status API key, JupyterHub token (etc/env.collectors.example)
+  env.quota-upload    symlink to env.collectors: the status API key quota-upload posts with
   env.jobhist-sync    0600: the job_history writer (etc/env.jobhist-sync.example)
   images/*.sif        pulled by digest; 3 kept (NCAR_HPC_DEPLOY_KEEP), always current + previous
   current previous    symlinks into images/; swapped by rename, so a running job is never left without one
   state/              locks, last-run.<job>.<host>, last-tick.<cadence>.<host>, last-digest,
                       last-update (every update run), update-history (each bless, with
                       git_sha=), disk stamps, extract/<image>/ (host-side files cached
-                      from the image), spool/<host>/, quota-reconcile/ (reports)
+                      from the image), spool/<host>/, quota-reconcile/ (reports),
+                      quota/desc1_usage.json (Destor's lfs snapshot), quota-upload/ (sent marks)
   logs/<job>/<host>-YYYY-MM-DD.log   one per job; logs/tick/ holds one line per tick,
                                      logs/update/<lane>-DATE.log each update run;
                                      pruned after NCAR_HPC_DEPLOY_LOG_DAYS (90)
@@ -88,8 +90,8 @@ takes schedule rows plus one cron line per host.
 | cadence | prod steps | dev steps |
 |---|---|---|
 | `rapid` (*/5) | collectors, `jobhist-sync rapid` | collectors |
-| `hourly` | `accounting-comp --last 2d` | same |
-| `daily` (01:07) | `jobhist-sync daily`, `accounting-comp --last 7d`, `accounting-disk`, `quota-reconcile` | the last three |
+| `hourly` | `accounting-comp --last 2d`; casper: `quota-reconcile`, `quota-upload` | same |
+| `daily` (01:07) | `jobhist-sync daily`, `accounting-comp --last 7d`, `accounting-disk` | the last two |
 | `weekly` (Sat) | `jobhist-sync weekly` | none |
 
 - A failed step does not stop the tick. The tick exits with the worst step's
@@ -117,7 +119,8 @@ together. The host side (`libexec/`) only chooses the image, the binds
 | `jobhist-sync rapid\|daily\|weekly` | hpc-usage-queries `job_history/cron_scripts/*.sh` |
 | `accounting-comp [args]` | `scripts/cron/accounting/jobs/run_ncar_accounting.sh` |
 | `accounting-disk [args]` | `scripts/cron/accounting/disk/Makefile` |
-| `quota-reconcile [--dry-run]` | `reconcile-cs` in that Makefile (now Campaign_Store and Destor) |
+| `quota-reconcile [--dry-run]` (host `lfs quota` snapshot, then container reconcile) | `reconcile-cs` in that Makefile (now Campaign_Store and Destor) |
+| `quota-upload [--dry-run]` | none: posts the reconcile reports to SAMuel |
 | `collectors [args]` (host scrape, then container parse) | `collectors/cron_scripts/run_ncar_collectors.sh` |
 
 Two jobs carry their own time limit, inside the container (`timeout`, exit 124),
@@ -209,19 +212,32 @@ Gotchas:
   filesets, unlinked directories and system accounts are reported and exit 0.
   Reloading the same file would repeat the same rows; to rerun one, delete
   `lanes/<lane>/state/disk-<key>.stamp`.
-- `quota-reconcile` runs right after `accounting-disk` and is report-only. It reconciles
-  SAM's disk allocations against Campaign_Store's `cs_usage.json` and the newest
-  `acct.glade` and `acct.desc1` files. Each source writes
+- `quota-reconcile` runs hourly on casper (HSG rewrites `cs_usage.json` at :05 each hour, and
+  the drift task reads the upload in business hours) and is report-only. It reconciles
+  SAM's disk allocations against Campaign_Store's `cs_usage.json`, the newest
+  `acct.glade` file and Destor's live quotas. Each source writes
   `state/quota-reconcile/<resource>.<key>.<date>.json` plus a `.latest.json` link, and
   the log shows each category count with its change since the previous report.
-  - A source reruns only when its file is newer than its last report: daily for the
-    JSON, weekly for the acct files.
+  - Destor's quotas come from `lfs quota -q -p <pid> /lustre/desc1`, which works
+    unprivileged. The image has no `lfs`, so the host half (`prejob_quota_reconcile`)
+    runs `libexec/lustre_quota.py` over hdig's `desc1_projects.json` first and writes
+    `lanes/<lane>/state/quota/desc1_usage.json` in `cs_usage.json`'s shape. Any failed
+    pid leaves the previous snapshot, and the host half never fails the job: the report's
+    `snapshot_date` and the drift task's staleness guard show a stale one. The weekly
+    `acct.desc1` file stays the disk ingest's usage source only.
+  - A source reruns only when its file is newer than its last report: hourly for the
+    JSON sources, weekly for the acct file. A rerun the same day rewrites that day's report.
   - Writes are blocked three ways. The job takes no argument but `--dry-run`, JSON mode
     refuses the write flags, and with no `env.quota-reconcile` overlay it runs on the
     read-only role. Do not add that overlay.
   - `--verify-paths` is added when the filesystem mount is bound.
   - Reports are pruned after `QUOTA_REPORT_DAYS` (90). To rerun a source, delete its
     `.latest.json`.
+- `quota-upload` follows and POSTs each `.latest.json` not yet sent, or rewritten since,
+  to `/api/v1/status/quota-reconcile` (SAMuel keeps one per resource, source and snapshot
+  date), with the key from `env.quota-upload`, a symlink to `env.collectors`. The mark in
+  `state/quota-upload/<tag>` is written only on success, so a failure retries next run. A
+  report with no `source_key` (older than this job) or a pruned link is skipped, not failed.
 - The `accounting-comp` smoke step runs the job's fallback ladder with
   `--dry-run`, and `--skip-errors` still exits 2 when rows were skipped. A bad
   data day therefore fails every candidate, but the same data is already
