@@ -1,6 +1,7 @@
 """CliRunner tests for `sam-admin storage drift`: a report file, the filters, the stored path."""
 import json
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -68,13 +69,18 @@ class TestStorageDrift:
         assert 'Items by state and facility' in result.output
 
     def test_the_stored_path_carries_open_tickets_and_a_missing_report(
-            self, runner, report, monkeypatch):
+            self, runner, report, monkeypatch, mock_db_session):
+        from sam.queries import storage_drift as sd
         path, (recent, _) = report
         body = json.load(open(path))
-        name = body['resource']
-        monkeypatch.setattr(cmd_mod.StorageDriftCommand, '_stored', lambda self, trusted, only: [
-            (name, 'glade-json', body, {recent.account_id: 'RC-77'}),
-            ('Destor', 'desc1-json', None, {})])
+
+        def stored(self, now, only):
+            drift = sd.drift_from_body(mock_db_session, body, now=now, source='glade-json')
+            drift.open_rows = [SimpleNamespace(account_id=recent.account_id, ticket_key='RC-77',
+                                               status='filed')]
+            return [drift, sd.ResourceDrift(resource='Destor', source='desc1-json',
+                                            status=sd.report_status(None, now.date()))]
+        monkeypatch.setattr(cmd_mod.StorageDriftCommand, '_stored', stored)
         data = _run(runner)
         stored, missing = data['resources']
         assert {i['ticket'] for i in stored['items']} == {'RC-77', None}

@@ -1,9 +1,12 @@
 """`sam.queries.storage_drift`: the action, the report gate, the plan and the loader."""
 
-from datetime import date
+from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from factories import make_account, make_allocation, make_project, make_resource, next_seq
+from factories.projects import make_allocation_transaction
+from factories.tickets import make_external_ticket
 
 from sam.queries import storage_drift as sd
 
@@ -116,3 +119,99 @@ class TestTheLever:
     def test_the_facility_lever(self, monkeypatch, raw, want):
         monkeypatch.setenv(sd.FACILITIES_ENV, raw)
         assert sd.automation_facilities() == want
+
+
+# ---------------------------------------------------------------- the loader
+
+NOW = datetime.now().replace(microsecond=0)
+
+
+@pytest.fixture
+def resource(session, monkeypatch):
+    res = make_resource(session, resource_name=next_seq('SDRES'))
+    monkeypatch.setattr(sd, 'TRUSTED_SOURCES', {res.resource_name: 'glade-json'})
+    return res
+
+
+def _missing_quota(session, resource, *, days_ago=5, amount=10):
+    account = make_account(session, project=make_project(session), resource=resource)
+    alloc = make_allocation(session, account=account, amount=amount,
+                            start_date=NOW - timedelta(days=days_ago),
+                            end_date=NOW + timedelta(days=200))
+    make_allocation_transaction(session, allocation=alloc, transaction_type='NEW',
+                                transaction_amount=amount,
+                                creation_time=NOW - timedelta(days=days_ago))
+    return alloc
+
+
+def _store(status_session, resource, allocs, *, day=NOW):
+    from system_status.queries.quota_reports import upsert_report
+    body = {'kind': 'quota_reconcile', 'resource': resource.resource_name,
+            'source_key': 'glade-json', 'snapshot_date': day.isoformat(),
+            'categories': {'allocation_without_quota': [
+                {'projcode': a.account.project.projcode, 'allocation_id': a.allocation_id,
+                 'sam_tib': float(a.amount), 'directories': []} for a in allocs]}}
+    body['counts'] = {k: len(v) for k, v in body['categories'].items()}
+    upsert_report(status_session, {**body, 'snapshot_date': day}, body)
+    status_session.commit()
+
+
+def _filed(status_session, resource, alloc, ticket, status='filed'):
+    from system_status.models import QuotaDriftItem
+    status_session.add(QuotaDriftItem(
+        resource=resource.resource_name, account_id=alloc.account_id,
+        projcode=alloc.account.project.projcode, category='allocation_without_quota',
+        target_tib=float(alloc.amount), status=status, ticket_key=ticket,
+        first_seen=NOW, last_seen=NOW))
+    status_session.commit()
+
+
+class TestTheLoader:
+
+    def test_no_report_is_missing_with_nothing_derived(self, session, status_session, resource):
+        [drift] = sd.load_all(session, status_session, now=NOW)
+        assert (drift.resource, drift.status.reason, drift.items) == (
+            resource.resource_name, 'missing', [])
+        assert drift.resource_id == resource.resource_id and drift.plan.file == []
+
+    def test_a_stored_report_carries_items_rows_and_ticket_state(
+            self, session, status_session, resource):
+        on_open, on_closed, new, mid = (_missing_quota(session, resource) for _ in range(4))
+        _store(status_session, resource, [on_open, on_closed, new, mid])
+        _filed(status_session, resource, on_open, 'RC-1')
+        _filed(status_session, resource, on_closed, 'RC-2')
+        _filed(status_session, resource, mid, 'SAM-SQ-1-20261201', status='pending')
+        make_external_ticket(session, entity_type=sd.ENTITY_TYPE, entity_id=resource.resource_id,
+                             ticket_key='RC-2', closed=NOW)
+        drift = sd.load_resource(session, status_session, resource.resource_name, now=NOW)
+        assert drift.status.reason is None and drift.report is not None
+        assert {i.state for i in drift.items} == {'ticket'}
+        assert drift.closed == {'RC-2'}
+        assert [(r.account_id, why) for r, why in drift.plan.resolve] == [
+            (on_closed.account_id, 'ticket_closed')]
+        assert drift.plan.tickets == {on_open.account_id: 'RC-1', mid.account_id: 'pending'}
+        assert {i.account_id for i in drift.plan.file} == {on_closed.account_id, new.account_id}
+
+    def test_the_scope_limits_the_plan_only(self, session, status_session, resource):
+        alloc = _missing_quota(session, resource)
+        _store(status_session, resource, [alloc])
+        drift = sd.load_resource(session, status_session, resource.resource_name, now=NOW,
+                                 scope=frozenset({'NO_SUCH'}))
+        assert len(drift.items) == 1 and drift.plan.file == []
+
+    def test_a_stale_report_is_still_derived(self, session, status_session, resource):
+        alloc = _missing_quota(session, resource)
+        _store(status_session, resource, [alloc], day=NOW - timedelta(days=sd.STALE_DAYS + 2))
+        drift = sd.load_resource(session, status_session, resource.resource_name, now=NOW)
+        assert drift.status.reason == 'stale' and len(drift.items) == 1
+
+    def test_a_report_body_alone_has_no_ticket_state(self, session, resource):
+        alloc = _missing_quota(session, resource)
+        body = {'resource': resource.resource_name, 'source_key': 'glade-json',
+                'snapshot_date': NOW.isoformat(),
+                'categories': {'allocation_without_quota': [
+                    {'projcode': alloc.account.project.projcode,
+                     'allocation_id': alloc.allocation_id, 'sam_tib': 10.0, 'directories': []}]}}
+        drift = sd.drift_from_body(session, body, now=NOW)
+        assert (drift.source, drift.status.reason, len(drift.items)) == ('glade-json', None, 1)
+        assert drift.open_rows == [] and drift.plan.tickets == {}

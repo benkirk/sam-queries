@@ -11,7 +11,7 @@ from typing import Any, Optional
 
 from sqlalchemy.orm import Session
 
-from system_status.models.quota import QuotaReport
+from system_status.models.quota import QuotaDriftItem, QuotaReport
 from system_status.timeutil import utcnow_naive
 
 
@@ -50,3 +50,11 @@ def latest_report(session: Session, resource: str, source_key: str) -> Optional[
 
 def report_body(row: QuotaReport) -> dict[str, Any]:
     return json.loads(row.body)
+
+
+def open_drift_rows(session: Session, resource: str) -> list[QuotaDriftItem]:
+    """One resource's drift items still on a ticket or mid-filing (``pending``, ``filed``)."""
+    return (session.query(QuotaDriftItem)
+            .filter(QuotaDriftItem.resource == resource,
+                    QuotaDriftItem.status.in_(('pending', 'filed')))
+            .order_by(QuotaDriftItem.quota_drift_item_id).all())

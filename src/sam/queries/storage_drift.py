@@ -279,3 +279,63 @@ def plan_resource(items, open_rows, *, closed_tickets, matched_projcodes,
          and (not scope or (i.facility or '').upper() in scope)),
         key=lambda i: (i.facility or '', i.projcode))
     return plan
+
+
+@dataclass
+class ResourceDrift:
+    """One resource's trusted report, its gate, its items, its open rows and its plan."""
+    resource: str
+    source: Optional[str]
+    status: ReportStatus
+    body: Optional[dict] = None
+    report: Any = None                                  # the ``QuotaReport`` row, when stored
+    resource_id: Optional[int] = None
+    items: list = field(default_factory=list)
+    open_rows: list = field(default_factory=list)
+    closed: set = field(default_factory=set)            # this resource's closed ticket keys
+    plan: ResourcePlan = field(default_factory=ResourcePlan)
+
+
+def drift_from_body(session: Session, body: dict, *, now: datetime,
+                    source: Optional[str] = None) -> ResourceDrift:
+    """A report read without the status DB: derived items, no ticket state."""
+    return ResourceDrift(resource=body.get('resource'), source=source or body.get('source_key'),
+                         status=report_status(body, now.date()), body=body,
+                         items=derive(session, body, now=now))
+
+
+def load_resource(sam_session: Session, status_session: Session, name: str, *,
+                  now: datetime, scope: frozenset = frozenset()) -> ResourceDrift:
+    """The latest trusted report for ``name``, derived whenever a body exists.
+
+    The caller checks ``status.reason`` before acting. Both sessions are explicit: a plain
+    ``Session`` does not route ``QuotaReport`` to the status bind as Flask-SQLAlchemy's does.
+    """
+    from sam.integration.tickets.queries import tickets_for
+    from sam.resources.resources import Resource
+    from system_status.queries.quota_reports import latest_report, open_drift_rows, report_body
+    source = TRUSTED_SOURCES[name]
+    res = Resource.get_by_name(sam_session, name)
+    row = latest_report(status_session, name, source)
+    body = report_body(row) if row else None
+    drift = ResourceDrift(resource=name, source=source, status=report_status(body, now.date()),
+                          body=body, report=row, resource_id=res.resource_id if res else None)
+    if body is not None:
+        drift.items = derive(sam_session, body, now=now)
+    drift.open_rows = open_drift_rows(status_session, name)
+    if res is not None:
+        links = tickets_for(sam_session, ENTITY_TYPE, [res.resource_id])
+        drift.closed = {t.ticket_key for t in links.get(res.resource_id, ()) if not t.is_active}
+    matched = {m['projcode'] for m in (body or {}).get('categories', {}).get('matched', ())}
+    drift.plan = plan_resource(drift.items, [r for r in drift.open_rows if r.status == 'filed'],
+                               closed_tickets=drift.closed, matched_projcodes=matched,
+                               scope=scope, pending={r.account_id for r in drift.open_rows
+                                                     if r.status == 'pending'})
+    return drift
+
+
+def load_all(sam_session: Session, status_session: Session, *, now: datetime,
+             scope: frozenset = frozenset(), only: Optional[str] = None) -> list[ResourceDrift]:
+    """:func:`load_resource` for every trusted source, or ``only`` one."""
+    return [load_resource(sam_session, status_session, name, now=now, scope=scope)
+            for name in TRUSTED_SOURCES if only is None or name == only]
