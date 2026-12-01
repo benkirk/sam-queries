@@ -637,3 +637,29 @@ def test_build_expiration_messages_read_model(session, count_queries, _expiring_
         stats = _notices(session, count_queries, _expiring_window_start)
     assert len(seen) == 1, f'one gate lookup for every project, saw {len(seen)}'
     _assert_within("build_expiration_messages_read_model", stats)
+
+
+def test_storage_drift_derive_is_flat_in_items(session, count_queries):
+    """A report's drift items re-checked live: account, project, lead, facility and earlier
+    allocations batched. It was ~6 statements an item (lazy chain plus one look-back each)."""
+    from sam.accounting.allocations import Allocation
+    from sam.queries.storage_drift import derive
+    allocs = (session.query(Allocation).filter(Allocation.is_active,
+                                               Allocation.parent_allocation_id.is_(None))
+              .order_by(Allocation.allocation_id.desc()).limit(40).all())
+    assert len(allocs) == 40
+
+    def report(rows):
+        return {'resource': 'Campaign_Store', 'categories': {'allocation_without_quota': [
+            {'projcode': a.account.project.projcode, 'allocation_id': a.allocation_id,
+             'sam_tib': float(a.amount), 'directories': []} for a in rows]}}
+    counts = []
+    for rows in (allocs[:5], allocs):
+        body = report(rows)
+        session.expire_all()
+        with count_queries() as stats:
+            items = derive(session, body)
+        assert len(items) == len(rows)
+        counts.append(stats)
+    assert counts[0].count == counts[1].count, 'derive grows with the item count'
+    _assert_within("storage_drift_derive", counts[1])

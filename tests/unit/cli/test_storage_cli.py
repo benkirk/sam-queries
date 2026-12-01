@@ -68,13 +68,17 @@ class TestStorageDrift:
         assert 'Items by state and facility' in result.output
 
     def test_the_stored_path_carries_open_tickets_and_a_missing_report(
-            self, runner, report, monkeypatch):
+            self, runner, report, monkeypatch, mock_db_session):
+        from sam.queries import storage_drift as sd
         path, (recent, _) = report
         body = json.load(open(path))
-        name = body['resource']
-        monkeypatch.setattr(cmd_mod.StorageDriftCommand, '_stored', lambda self, trusted, only: [
-            (name, 'glade-json', body, {recent.account_id: 'RC-77'}),
-            ('Destor', 'desc1-json', None, {})])
+
+        def stored(self, now, only):
+            drift = sd.drift_from_body(mock_db_session, body, now=now, source='glade-json')
+            drift.plan.tickets = {recent.account_id: 'RC-77'}
+            return [drift, sd.ResourceDrift(resource='Destor', source='desc1-json',
+                                            status=sd.report_status(None, now.date()))]
+        monkeypatch.setattr(cmd_mod.StorageDriftCommand, '_stored', stored)
         data = _run(runner)
         stored, missing = data['resources']
         assert {i['ticket'] for i in stored['items']} == {'RC-77', None}
@@ -102,3 +106,55 @@ class TestStorageDrift:
         bad.write_text('{nope')
         result = runner.invoke(admin, ['storage', 'drift', '--report', str(bad)])
         assert result.exit_code == 2
+
+    def test_a_closed_or_superseded_ticket_is_not_shown_open(
+            self, runner, report, monkeypatch, mock_db_session):
+        """The Ticket column is the plan's: open keys only, ``pending`` mid-filing."""
+        from types import SimpleNamespace
+
+        from sam.queries import storage_drift as sd
+        path, (recent, old) = report
+        body = json.load(open(path))
+
+        def stored(self, now, only):
+            drift = sd.drift_from_body(mock_db_session, body, now=now, source='glade-json')
+            rows = [SimpleNamespace(account_id=recent.account_id, target_tib=5.0,
+                                    ticket_key='RC-CLOSED', projcode='P', status='filed'),
+                    SimpleNamespace(account_id=old.account_id, target_tib=3.0,
+                                    ticket_key='RC-OLD', projcode='P', status='filed')]
+            drift.plan = sd.plan_resource(drift.items, rows, closed_tickets={'RC-CLOSED'},
+                                          matched_projcodes=set(), scope=frozenset())
+            return [drift]
+        monkeypatch.setattr(cmd_mod.StorageDriftCommand, '_stored', stored)
+        [r] = _run(runner)['resources']
+        assert {i['ticket'] for i in r['items']} == {None}
+
+    def test_a_report_for_another_resource_is_an_error(self, runner, report):
+        path, _ = report
+        name = json.load(open(path))['resource']
+        result = runner.invoke(admin, ['storage', 'drift', '--report', path,
+                                       '--resource', 'Destor'])
+        assert result.exit_code == 2
+        assert f'the report is for {name}, not Destor' in ' '.join(result.output.split())
+
+    def test_the_stored_path_reads_the_status_db(self, runner, report, monkeypatch,
+                                                  status_session):
+        """The default route: the real `_stored`, a plain Session on the status engine."""
+        from sam.queries import storage_drift as sd
+        from system_status.models import QuotaDriftItem, QuotaReport
+        from system_status.queries.quota_reports import upsert_report
+        path, (recent, old) = report
+        body = {**json.load(open(path)), 'counts': {'allocation_without_quota': 2}}
+        upsert_report(status_session, {**body, 'snapshot_date': NOW}, body)
+        status_session.add(QuotaDriftItem(
+            resource=body['resource'], account_id=recent.account_id, projcode='P',
+            category='allocation_without_quota', target_tib=5.0, status='filed',
+            ticket_key='RC-77', first_seen=NOW, last_seen=NOW))
+        status_session.commit()
+        monkeypatch.setattr(sd, 'TRUSTED_SOURCES', {body['resource']: 'glade-json'})
+        monkeypatch.setattr('system_status.session.create_status_engine',
+                            lambda *a, **k: (status_session.get_bind(QuotaReport), None))
+        [r] = _run(runner)['resources']
+        assert (r['resource'], r['source'], r['stale']) == (body['resource'], 'glade-json', False)
+        assert {i['projcode']: i['ticket'] for i in r['items']} == {
+            recent.account.project.projcode: 'RC-77', old.account.project.projcode: None}
