@@ -388,6 +388,38 @@ class TestTheTask:
         assert [(r.status, r.resolution) for r in _rows(status_session)] == [('resolved', 'matched')]
         assert any('quota now matches SAM' in t for _, t, _ in provider.comments)
 
+    def test_may_close_re_arms_after_an_addendum(self, session, status_session, resource,
+                                                 ctx, provider):
+        """F2: "may close" once per item count; never while this run adds to the ticket."""
+        a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))
+        _store(status_session, _report(resource, missing=[a]))
+        TASKS[NAME].fn(ctx())
+        _store(status_session, _report(resource, matched=[a]))
+        TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=1)))
+        b = _alloc(session, resource, amount=4, changed=NOW - timedelta(days=1))
+        _store(status_session, _report(resource, matched=[a], missing=[b]))
+        TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=2)))
+        _store(status_session, _report(resource, matched=[a, b]))
+        TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=3)))
+        texts = [t for _, t, _ in provider.comments]
+        closes = [i for i, t in enumerate(texts) if 'may close' in t]
+        adds = [i for i, t in enumerate(texts) if 'more project' in t]
+        assert len(closes) == 2 and closes[0] < adds[0] < closes[1]
+
+    def test_a_superseded_target_is_added_without_may_close(
+            self, session, status_session, resource, ctx, provider):
+        a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))
+        _store(status_session, _report(resource, missing=[a]))
+        TASKS[NAME].fn(ctx())
+        a.amount = 12
+        session.flush()
+        _store(status_session, _report(resource, missing=[a]))
+        TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=1)))
+        texts = [t for _, t, _ in provider.comments]
+        assert any('changed from 10 TiB' in t for t in texts)
+        assert any('more project' in t for t in texts)
+        assert not any('may close' in t for t in texts)
+
     def test_a_stale_report_fails_that_resource(self, session, status_session, resource, ctx,
                                                 provider):
         a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))

@@ -88,8 +88,9 @@ def matched_key(resource_id: int, ticket: str, account_ids) -> str:
     return f"storage_quota:{resource_id}:{ticket}:matched:{','.join(map(str, sorted(account_ids)))}"
 
 
-def complete_key(resource_id: int, ticket: str) -> str:
-    return f'storage_quota:{resource_id}:{ticket}:complete'
+def complete_key(resource_id: int, ticket: str, held: int) -> str:
+    """Keyed on how many items the ticket has held, so an addendum re-arms it."""
+    return f'storage_quota:{resource_id}:{ticket}:complete:{held}'
 
 
 @dataclass
@@ -257,7 +258,8 @@ def storage_quota_tickets(ctx) -> TaskResult:
                 kind=LEDGER_KIND, recipient=Recipient('preview', name='HSG', role='operator',
                                                       channel=Channel.TICKET),
                 subject=subject, context=context, dedup_key=None)).text
-        work.append((res, report, plan, [r for r in open_rows if r.status == 'pending'], day_key))
+        work.append((res, report, plan, [r for r in open_rows if r.status == 'pending'], day_key,
+                     closed))
 
     if not writing:
         verb = 'dry run' if ctx.dry_run else 'shadow'
@@ -280,7 +282,7 @@ def storage_quota_tickets(ctx) -> TaskResult:
                                       'nothing was filed')
     detail['provider'] = provider.name
     cap = positive_int_env(MAX_ENV, DEFAULT_MAX)
-    biggest = max((len(plan.file) for _, _, plan, _, _ in work), default=0)
+    biggest = max((len(w[2].file) for w in work), default=0)
     if biggest > cap:
         raise DigestTooLarge(f'a digest of {biggest} items exceeds {MAX_ENV}={cap}; '
                              'nothing was filed', items=biggest, cap=cap)
@@ -307,10 +309,9 @@ def storage_quota_tickets(ctx) -> TaskResult:
         ledger.record(msg, status='sent', transport=provider.name, detail=ticket)
         return True
 
-    for res, report, plan, pending, day_key in work:
+    for res, report, plan, pending, day_key, _ in work:
         rd = detail['resources'][res.resource_name]
         rd.update(filed=None, comments=0, recovered=0)
-        still_open = {r.ticket_key for r in plan.keep}
         with status_factory() as s:
             # A pending row holds its digest's handle: a crash after the create links it, else drops it.
             for row in pending:
@@ -318,7 +319,6 @@ def storage_quota_tickets(ctx) -> TaskResult:
                 live = s.get(QuotaDriftItem, row.quota_drift_item_id)
                 if found is not None:
                     live.ticket_key, live.status, live.filed_at = found.key, 'filed', ctx.now
-                    still_open.add(found.key)
                     rd['recovered'] += 1
                 else:
                     s.delete(live)
@@ -346,12 +346,6 @@ def storage_quota_tickets(ctx) -> TaskResult:
             else:
                 failures += 1
                 blocked |= {r.account_id for r, _ in rows}
-                continue
-            if ticket not in still_open and ticket not in {r.ticket_key for r, w in rows
-                                                           if w == 'ticket_closed'}:
-                if comment(res, ticket, complete_key(res.resource_id, ticket),
-                           'All items on this ticket are complete in SAM; it may close.'):
-                    rd['comments'] += 1
         if done:
             with status_factory() as s:
                 for row, why in done:
@@ -416,6 +410,28 @@ def storage_quota_tickets(ctx) -> TaskResult:
                     failures += 1
                     rd['error'] = str(filing.error)
             s.commit()
+
+    # A ticket whose every item is resolved may close; keyed on how many it has held, so
+    # an addendum re-arms it. After filing, so a ticket gaining items this run stays open.
+    for res, closed in [(w[0], w[5]) for w in work]:
+        with status_factory() as s:
+            rows = s.query(QuotaDriftItem.ticket_key, QuotaDriftItem.status).filter(
+                QuotaDriftItem.resource == res.resource_name,
+                QuotaDriftItem.ticket_key.isnot(None)).all()
+        held: Dict[str, int] = {}
+        live = set()
+        for key, status in rows:
+            held[key] = held.get(key, 0) + 1
+            if status != 'resolved':
+                live.add(key)
+        due = {complete_key(res.resource_id, t, n): t for t, n in held.items()
+               if t not in live and t not in closed}
+        for key in sorted(set(due) - set(ledger.already_sent_many(due))):
+            if comment(res, due[key], key,
+                       'All items on this ticket are complete in SAM; it may close.'):
+                detail['resources'][res.resource_name]['comments'] += 1
+            else:
+                failures += 1
 
     return TaskResult(detail=detail, partial_failures=failures, message='; '.join(
         f'{n}: {_skipped(r)}' if _skipped(r) else
