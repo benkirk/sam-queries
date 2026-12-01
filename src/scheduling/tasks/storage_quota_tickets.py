@@ -140,6 +140,10 @@ def digest_context(resource: str, report, items, prior: Dict[int, str]) -> dict:
     }
 
 
+def _skipped(rd: dict) -> Optional[str]:
+    return 'stale report' if rd.get('stale') else 'filtered report' if rd.get('partial') else None
+
+
 def _summary(resource: str, n: int, handle: str) -> str:
     return f'Storage quota changes for {resource}: {n} project{"s" if n != 1 else ""} [{handle}]'
 
@@ -191,6 +195,12 @@ def storage_quota_tickets(ctx) -> TaskResult:
             ctx.logger.warning('%s: no %s report within %d days', name, source, STALE_DAYS)
             continue
         body = report_body(report)
+        if body.get('facilities') or body.get('projects'):
+            # A --facility/--project report omits the rest: absent items would read as fixed.
+            rd['partial'] = True
+            failures += 1
+            ctx.logger.warning('%s: the stored report is filtered; not used', name)
+            continue
         items = sd.derive(ctx.sam_session, body, now=now_local)
         open_rows = (ctx.status_session.query(QuotaDriftItem)
                      .filter(QuotaDriftItem.resource == name,
@@ -223,8 +233,8 @@ def storage_quota_tickets(ctx) -> TaskResult:
         verb = 'dry run' if ctx.dry_run else 'shadow'
         return TaskResult(detail=detail, partial_failures=failures, message=(
             f'{verb}: ' + '; '.join(
+                f'{n}: {_skipped(r)}' if _skipped(r) else
                 f"{n}: would file {r['file']}, resolve {len(r['resolve'])}"
-                if not r.get('stale') else f'{n}: stale report'
                 for n, r in detail['resources'].items())))
 
     # Guards, before any write.
@@ -347,7 +357,7 @@ def storage_quota_tickets(ctx) -> TaskResult:
             s.commit()
 
     return TaskResult(detail=detail, partial_failures=failures, message='; '.join(
-        f"{n}: stale report" if r.get('stale') else
+        f'{n}: {_skipped(r)}' if _skipped(r) else
         f"{n}: filed {r.get('filed') or 'nothing'} ({r['file']} items), "
         f"{len(r['resolve'])} resolved, {r.get('comments', 0)} comments"
         for n, r in detail['resources'].items()) + f' through {provider.name}')

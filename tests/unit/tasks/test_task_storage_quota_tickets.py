@@ -313,6 +313,15 @@ class TestTheTask:
         assert result.detail['resources'][resource.resource_name]['stale'] is True
         assert provider.created == []
 
+    def test_a_filtered_report_is_refused(self, session, status_session, resource, ctx,
+                                          provider):
+        a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))
+        _store(status_session, {**_report(resource, missing=[a]), 'facilities': ['UNIV']})
+        result = TASKS[NAME].fn(ctx())
+        assert result.partial_failures == 1
+        assert result.detail['resources'][resource.resource_name]['partial'] is True
+        assert provider.created == []
+
     def test_armed_without_the_request_type_files_nothing(
             self, session, status_session, resource, ctx, provider, monkeypatch):
         provider.name = 'jira-servicedesk'
