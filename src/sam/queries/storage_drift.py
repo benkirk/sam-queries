@@ -19,6 +19,7 @@ from typing import Any, Iterable, Optional
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from sam.queries.directory_access import ACCESS_GRACE_PERIOD
+from sam.summaries.disk_summaries import BYTES_PER_TIB
 
 #: An amount held longer than this is SAM-side review, never a ticket.
 RECENT_DAYS = 90
@@ -225,7 +226,7 @@ def derive(session: Session, report: dict, *, now: Optional[datetime] = None) ->
                          state='changed', sam_tib=raw.get('sam_tib'), quota_tib=quota_tib,
                          shape=shape_of(raw['projcode'], filesets),
                          filesets=[{'path': f.get('path'), 'projcode': f.get('projcode'),
-                                    'limit_tib': (f.get('limit_bytes') or 0) / 1024 ** 4}
+                                    'limit_tib': (f.get('limit_bytes') or 0) / BYTES_PER_TIB}
                                    for f in filesets]
                          or [{'path': d.get('path'), 'projcode': raw['projcode'],
                               'limit_tib': None} for d in raw.get('directories', ())])
@@ -304,12 +305,12 @@ def _hidden_on(names) -> Optional[date]:
 
 def _fileset_drift(resource: str, category: str, raw: dict) -> DriftItem:
     """One fileset item (expiry or hidden), with the probe's answer."""
-    tib = (raw.get('limit_bytes') or 0) / 1024 ** 4
+    tib = (raw.get('limit_bytes') or 0) / BYTES_PER_TIB
     dirs = raw.get('expired_dirs')
     return DriftItem(
         resource=resource, category=category, projcode=raw['projcode'], state='changed',
         facility=raw.get('facility'), quota_tib=tib,
-        usage_tib=(raw.get('usage_bytes') or 0) / 1024 ** 4, files=raw.get('files'),
+        usage_tib=(raw.get('usage_bytes') or 0) / BYTES_PER_TIB, files=raw.get('files'),
         filesets=[{'path': raw.get('path'), 'projcode': raw['projcode'], 'limit_tib': tib}],
         hidden=None if dirs is None else bool(dirs), hidden_on=_hidden_on(dirs),
         expired_dirs=dirs)
@@ -450,6 +451,32 @@ def _day(x) -> Optional[str]:
     return x.date().isoformat() if isinstance(x, datetime) else x.isoformat() if x else None
 
 
+def _fileset_rows(i: DriftItem) -> list[dict]:
+    return [{'path': f['path'], 'projcode': f['projcode'], 'limit_tib': _tib(f['limit_tib'])}
+            for f in i.filesets]
+
+
+def digest_context(resource: str, report, items, prior: dict[int, str], *,
+                   addendum: bool = False) -> dict:
+    """The ``storage_quota_ticket`` template's context; ``addendum`` for a same-day comment."""
+    return {
+        'resource': resource,
+        'addendum': addendum,
+        'report_date': report.report_date.isoformat(),
+        'snapshot_date': report.snapshot_date.isoformat(sep=' ') if report.snapshot_date else None,
+        'items': [{
+            'projcode': i.projcode, 'facility': i.facility, 'lead': i.lead,
+            'category': i.category, 'shape': i.shape, 'action': i.action,
+            'sam_tib': _tib(i.target_tib), 'quota_tib': _tib(i.quota_tib),
+            'changed': _day(i.held_since),
+            'comment': (i.change_comment or '').strip() or None,
+            'end_date': _day(i.end_date),
+            'filesets': _fileset_rows(i),
+            'prior_ticket': prior.get(i.account_id),
+        } for i in items],
+    }
+
+
 def _action_row(i: DriftItem, plan: ResourcePlan) -> dict:
     ticketed = i.action in _TICKETED_ACTIONS
     key = plan.tickets.get(i.account_id) if ticketed else None
@@ -459,8 +486,7 @@ def _action_row(i: DriftItem, plan: ResourcePlan) -> dict:
         # A restore moves data, it asks for no quota; an ancestor's amount would misread.
         'target_tib': _tib(i.target_tib) if i.action in _TICKETED_ACTIONS else None,
         'current_tib': _tib(i.quota_tib), 'usage_tib': _tib(i.usage_tib), 'files': i.files,
-        'filesets': [{'path': f['path'], 'projcode': f['projcode'],
-                      'limit_tib': _tib(f['limit_tib'])} for f in i.filesets],
+        'filesets': _fileset_rows(i),
         'changed': _day(i.held_since), 'comment': (i.change_comment or '').strip() or None,
         'allocation_end': _day(i.end_date or i.last_end_date),
         'days_since_end': i.days_since_end, 'hidden_on': _day(i.hidden_on),

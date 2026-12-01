@@ -339,3 +339,39 @@ class TestBuildActions:
         assert r['counts'] == {'create': 1, 'adjust': 1, 'split': 1, 'expire': 0, 'restore': 0,
                                'hidden': 0, 'unverified': 0}
         assert (data['facilities'], data['facility_source']) == (['UNIV'], 'request')
+
+
+class TestTheDigestContext:
+    """The ticket template's context: two-place TiB and whole days, on the sample's keys."""
+
+    def _context(self, **kw):
+        item = sd.DriftItem(
+            resource='R', category='quota_mismatch', state='ticket', projcode='UX0001',
+            facility='UNIV', account_id=7, shape='single', sam_tib=9.0, quota_tib=4.0049,
+            target_tib=10.004, held_since=datetime(2026, 11, 10, 14, 30),
+            change_comment='  XRAS Supplement ', end_date=datetime(2027, 2, 28, 23, 59, 59),
+            lead='jlead',
+            filesets=[{'path': '/gpfs/x', 'projcode': 'UX0001', 'limit_tib': 3.14159}])
+        report = SimpleNamespace(report_date=date(2026, 12, 1),
+                                 snapshot_date=datetime(2026, 12, 1, 1, 5, 10))
+        return sd.digest_context('R', report, [item], {7: 'RC-9'}, **kw)
+
+    def test_one_item_exactly(self):
+        assert self._context() == {
+            'resource': 'R', 'addendum': False, 'report_date': '2026-12-01',
+            'snapshot_date': '2026-12-01 01:05:10',
+            'items': [{
+                'projcode': 'UX0001', 'facility': 'UNIV', 'lead': 'jlead',
+                'category': 'quota_mismatch', 'shape': 'single', 'action': 'adjust',
+                'sam_tib': 10.0, 'quota_tib': 4.0, 'changed': '2026-11-10',
+                'comment': 'XRAS Supplement', 'end_date': '2027-02-28',
+                'filesets': [{'path': '/gpfs/x', 'projcode': 'UX0001', 'limit_tib': 3.14}],
+                'prior_ticket': 'RC-9'}]}
+        assert self._context(addendum=True)['addendum'] is True
+
+    def test_its_keys_are_the_samples(self):
+        from sam.notify.samples import sample_context
+        built, sample = self._context(), sample_context('storage_quota_ticket')
+        assert set(built) == set(sample)
+        assert set(built['items'][0]) == set(sample['items'][0])
+        assert set(built['items'][0]['filesets'][0]) == set(sample['items'][0]['filesets'][0])

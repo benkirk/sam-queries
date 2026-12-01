@@ -91,30 +91,6 @@ def complete_key(resource_id: int, ticket: str, held: int) -> str:
     return f'storage_quota:{resource_id}:{ticket}:complete:{held}'
 
 
-def digest_context(resource: str, report, items, prior: Dict[int, str], *,
-                   addendum: bool = False) -> dict:
-    """The ``storage_quota_ticket`` template's context; ``addendum`` for a same-day comment."""
-    def tib(x):
-        return None if x is None else round(x, 2)
-    return {
-        'resource': resource,
-        'addendum': addendum,
-        'report_date': report.report_date.isoformat(),
-        'snapshot_date': report.snapshot_date.isoformat(sep=' ') if report.snapshot_date else None,
-        'items': [{
-            'projcode': i.projcode, 'facility': i.facility, 'lead': i.lead,
-            'category': i.category, 'shape': i.shape, 'action': i.action,
-            'sam_tib': tib(i.target_tib), 'quota_tib': tib(i.quota_tib),
-            'changed': i.held_since.date().isoformat() if i.held_since else None,
-            'comment': (i.change_comment or '').strip() or None,
-            'end_date': i.end_date.date().isoformat() if i.end_date else None,
-            'filesets': [{'path': f['path'], 'projcode': f['projcode'],
-                          'limit_tib': tib(f['limit_tib'])} for f in i.filesets],
-            'prior_ticket': prior.get(i.account_id),
-        } for i in items],
-    }
-
-
 def _skipped(rd: dict) -> Optional[str]:
     if rd.get('stale'):
         return 'stale report'
@@ -197,7 +173,7 @@ def storage_quota_tickets(ctx) -> TaskResult:
                        'prior_ticket': plan.prior.get(i.account_id)} for i in plan.file],
         })
         if plan.file:
-            context = digest_context(name, report, plan.file, plan.prior,
+            context = sd.digest_context(name, report, plan.file, plan.prior,
                                      addendum=day_key is not None)
             subject = _summary(name, len(plan.file), ticket_handle(drift.resource_id, today))
             rd['digest'] = notifier.preview(Message(
@@ -245,6 +221,15 @@ def storage_quota_tickets(ctx) -> TaskResult:
             return True
         return post_comment(provider, ledger, message(drift, key, f'comment on {ticket}'),
                             ticket, text, label=drift.resource)
+
+    def item_rows(drift, *, status: str, ticket_key: str, filed_at=None) -> list:
+        """One row per item the plan files, as it stands after blocked items are dropped."""
+        return [QuotaDriftItem(
+            resource=drift.resource, account_id=i.account_id, projcode=i.projcode,
+            facility=i.facility, category=i.category, shape=i.shape, sam_tib=i.sam_tib,
+            quota_tib=i.quota_tib, target_tib=i.target_tib, status=status,
+            ticket_key=ticket_key, prior_ticket_key=drift.plan.prior.get(i.account_id),
+            first_seen=ctx.now, last_seen=ctx.now, filed_at=filed_at) for i in drift.plan.file]
 
     for drift, pending, day_key in work:
         report, plan, closed = drift.report, drift.plan, drift.closed
@@ -300,7 +285,7 @@ def storage_quota_tickets(ctx) -> TaskResult:
         if not plan.file:
             continue
         if day_key:
-            context = digest_context(drift.resource, report, plan.file, plan.prior,
+            context = sd.digest_context(drift.resource, report, plan.file, plan.prior,
                                      addendum=True)
             text = notifier.preview(message(drift, None, f'addendum to {day_key}', context)).text
             pairs = [(i.account_id, i.target_tib) for i in plan.file]
@@ -308,29 +293,20 @@ def storage_quota_tickets(ctx) -> TaskResult:
                 failures += 1
                 continue
             with status_factory() as s:
-                s.add_all(QuotaDriftItem(
-                    resource=drift.resource, account_id=i.account_id, projcode=i.projcode,
-                    facility=i.facility, category=i.category, shape=i.shape, sam_tib=i.sam_tib,
-                    quota_tib=i.quota_tib, target_tib=i.target_tib, status='filed',
-                    ticket_key=day_key, prior_ticket_key=plan.prior.get(i.account_id),
-                    first_seen=ctx.now, last_seen=ctx.now, filed_at=ctx.now) for i in plan.file)
+                s.add_all(item_rows(drift, status='filed', ticket_key=day_key,
+                                    filed_at=ctx.now))
                 s.commit()
             rd['added_to'] = day_key
             continue
         handle = ticket_handle(drift.resource_id, today)
         with status_factory() as s:
-            rows = [QuotaDriftItem(
-                resource=drift.resource, account_id=i.account_id, projcode=i.projcode,
-                facility=i.facility, category=i.category, shape=i.shape, sam_tib=i.sam_tib,
-                quota_tib=i.quota_tib, target_tib=i.target_tib, status='pending',
-                ticket_key=handle, prior_ticket_key=plan.prior.get(i.account_id),
-                first_seen=ctx.now, last_seen=ctx.now) for i in plan.file]
+            rows = item_rows(drift, status='pending', ticket_key=handle)
             s.add_all(rows)
             s.commit()
             ids = [r.quota_drift_item_id for r in rows]
         subject = _summary(drift.resource, len(plan.file), handle)
         filed = message(drift, open_key(drift.resource_id, today), subject,
-                        digest_context(drift.resource, report, plan.file, plan.prior))
+                        sd.digest_context(drift.resource, report, plan.file, plan.prior))
         filing = file_once(
             provider, ledger, filed, handle=handle, render=lambda m=filed: notifier.preview(m),
             draft=lambda rendered, m=filed: TicketDraft(
