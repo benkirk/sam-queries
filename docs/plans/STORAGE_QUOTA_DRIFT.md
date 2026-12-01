@@ -7,7 +7,7 @@ each piece lands.
 
 - [x] Phase 0.0 baseline: Ben refreshed local dev from prod (2026-11-30)
 - [x] Phase 0.1 `01_link_directories.sql`: 224 links (182 reopen, 10 rename, 32 create) applied on prod 2026-12-01, open-ended (Ben; expiry is tracked by allocations)
-- [ ] Phase 0.2 `02_add_missing_allocations.sql` (after Ben marks the seven)
+- [x] Phase 0.2 `02_add_missing_allocations.sql`: 5 allocations at the current quota applied on prod 2026-12-01 (UCNN0051 as a record at its original dates); UNYU0008 left for HSG to remove, NSAP0003 Quasar deferred
 - [ ] Phase 0.3 worksheet, then `03_accept_old_drift.sql` (after Ben marks it)
 - [x] PR B: report storage and upload endpoint, #983 (the item lifecycle column is `status`:
   pending, filed, resolved; items also carry `shape` and `prior_ticket_key`)
