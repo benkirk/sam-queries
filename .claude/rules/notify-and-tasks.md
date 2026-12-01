@@ -136,7 +136,9 @@ on their own sessions. The webapp's 422 reads the state with no outbound call
 uploads hourly at about :20), `needs=('sam','status')`: one HSG digest per resource per day, later runs
 that day commenting new items onto it (its key read back from the open key's ledger row; a closed day
 ticket defers them to tomorrow), from the lane's latest uploaded `quota_reconcile` report
-(`quota_report`, trusted sources in `sam/queries/storage_drift.py`). The derivation is
+(`quota_report`, trusted sources in `sam/queries/storage_drift.py`). The task and `sam-admin
+storage drift` read through one loader, `storage_drift.load_resource` (report gate, items, open
+rows, plan); the pure pieces live there because importing a task module registers it. The derivation is
 facility-blind; `SAM_TASKS_STORAGE_FACILITIES` limits only what is filed. Item rows
 (`quota_drift_item`, status DB) are written `pending` with the digest's handle before the
 filing and stamped with the key after; a crash in between is recovered by `find(handle)`.

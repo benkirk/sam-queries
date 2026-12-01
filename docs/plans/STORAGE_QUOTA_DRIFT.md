@@ -15,7 +15,8 @@ each piece lands.
 - [x] PR C: the task, in shadow (`SAM_TASKS_STORAGE_FACILITIES=UNIV,WNA` ships here, so the
   shadow detail is what arming would file; PR D flips the lever and sets the request type)
 - [ ] PR D: arm production (needs the Jira destination from Ben)
-- [ ] PR F (next, after a day's soak): the actions API for HSG (below)
+- [ ] PR F (next, after a day's soak): the actions API for HSG, in two PRs, F0 (one drift
+  read) then F; plan: `docs/plans/STORAGE_QUOTA_API_HANDOFF.md`
 - [x] PR E: `sam-admin storage drift` (`--report FILE` reads one report without the status DB)
 
 ## Working agreements
@@ -238,6 +239,8 @@ items with their ticket keys, and the grace split. A web table under Admin follo
 if the CLI listing proves insufficient.
 
 ## PR F: the actions API (future work, soon; Ben, 2026-11-30)
+
+Planned in `docs/plans/STORAGE_QUOTA_API_HANDOFF.md` (F0, then F); this section is the brief.
 
 After the rollout has soaked a day: a key-authenticated JSON endpoint returning what the
 ticket generator would file, so HSG can eventually poll for work instead of reading tickets.
