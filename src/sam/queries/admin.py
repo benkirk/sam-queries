@@ -170,17 +170,11 @@ def get_countries_with_institutions(session):
     )
 
 
-def get_aoi_groups_with_areas(session, active_only=False):
-    """Load all AOI groups with their areas of interest.
-
-    Returns:
-        list of AreaOfInterestGroup ordered by name
-    """
+def get_aoi_groups(session, active_only=False):
+    """AOI groups by name. Their areas are not loaded: the card lists areas from its own query."""
     from sam.projects.areas import AreaOfInterestGroup
 
-    q = session.query(AreaOfInterestGroup).options(
-        selectinload(AreaOfInterestGroup.areas),
-    ).order_by(AreaOfInterestGroup.name)
+    q = session.query(AreaOfInterestGroup).order_by(AreaOfInterestGroup.name)
     if active_only:
         q = q.filter(AreaOfInterestGroup.is_active)
     return q.all()
