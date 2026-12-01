@@ -1,11 +1,11 @@
 # Systems Integration APIs
 
-APIs that serve LDAP provisioning tools, PBS batch schedulers, and other HPC
-systems integration workflows. All reproduce the legacy SAM Java system
-(`sam.ucar.edu/api/protected/admin/`). Sections 1–7 are read-only, share a common
-design (bulk raw-SQL or ORM queries, 5-minute response caching, the v1 auth model)
-and live under `/api/v1/`. Section 8, the LDAP sync API, writes, is uncached, and
-keeps legacy's own paths and auth.
+APIs that serve LDAP provisioning tools, PBS batch schedulers, and other HPC systems
+integration workflows. All reproduce the legacy SAM Java system
+(`sam.ucar.edu/api/protected/admin/`). Sections 1–7 are read-only, share a common design
+(bulk raw-SQL or ORM queries, 5-minute response caching, the v1 auth model) and live
+under `/api/v1/`. Section 8, the LDAP sync API, writes, is uncached, and keeps legacy's
+own paths and auth. New in SAMuel, for HSG: `docs/apis/STORAGE_ACTIONS_API.md`.
 
 ---
 
