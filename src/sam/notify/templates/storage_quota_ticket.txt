@@ -1,0 +1,12 @@
+SAM's {{ resource }} allocations no longer match the filesystem quotas for the {{ items|length }} project{{ 's' if items|length != 1 else '' }} below. Each SAM amount changed in the last 90 days; please set each quota to SAM's amount.
+
+Report: {{ report_date }}{% if snapshot_date %} (quotas read {{ snapshot_date }}){% endif %}
+{% for i in items %}
+{{ i.projcode }} ({{ i.facility or 'no facility' }}){% if i.lead %}, lead {{ i.lead }}{% endif %}
+  SAM:   {{ i.sam_tib|fmt_amount }} TiB, changed {{ i.changed or 'unknown' }}{% if i.comment %} ("{{ i.comment }}"){% endif %}{% if i.end_date %}, allocation ends {{ i.end_date }}{% endif %}
+{% if i.category == 'allocation_without_quota' %}  Quota: none found{% else %}  Quota: {{ i.quota_tib|fmt_amount }} TiB{% endif %}
+{% if i.shape == 'subtree' %}  The allocation covers these filesets together; split the {{ i.sam_tib|fmt_amount }} TiB among them as the project directs:
+{% endif %}{% for f in i.filesets %}  - {{ f.path or 'no path' }}{% if f.limit_tib is not none %}: {{ f.limit_tib|fmt_amount }} TiB{% endif %}{% if f.projcode and f.projcode != i.projcode %} ({{ f.projcode }}){% endif %}
+{% endfor %}{% if i.prior_ticket %}  Asked before on {{ i.prior_ticket }}.
+{% endif %}{% endfor %}
+Filed by the NSF NCAR Systems Accounting Manager. SAM comments here as each quota comes to match, and when every item is complete.

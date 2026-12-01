@@ -1,0 +1,23 @@
+SAM's Campaign_Store allocations no longer match the filesystem quotas for the 3 projects below. Each SAM amount changed in the last 90 days; please set each quota to SAM's amount.
+
+Report: 2026-12-01 (quotas read 2026-12-01 01:05:10)
+
+UTAM0017 (UNIV), lead jlead
+  SAM:   681 TiB, changed 2026-11-10, allocation ends 2027-02-28
+  Quota: 510 TiB
+  - /gpfs/csfs1/univ/utam0017: 510 TiB
+
+UCSB0029 (UNIV), lead alovelace
+  SAM:   100 TiB, changed 2026-11-06 ("XRAS New"), allocation ends 2027-11-30
+  Quota: none found
+  - /gpfs/csfs1/univ/ucsb0029
+  Asked before on RC-41000.
+
+NMMM0003 (NCAR), lead cbabbage
+  SAM:   16,773 TiB, changed 2026-09-22, allocation ends 2027-09-30
+  Quota: 16,567 TiB
+  The allocation covers these filesets together; split the 16,773 TiB among them as the project directs:
+  - /gpfs/csfs1/mmm/wmr: 3,981 TiB (NMMM0048)
+  - /gpfs/csfs1/mmm/parc: 4,262 TiB (NMMM0049)
+
+Filed by the NSF NCAR Systems Accounting Manager. SAM comments here as each quota comes to match, and when every item is complete.

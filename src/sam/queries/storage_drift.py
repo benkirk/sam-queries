@@ -1,0 +1,180 @@
+"""Storage quota drift: the one derivation from a stored ``quota_reconcile`` report.
+
+Facility-blind: every facility's items are derived, listed and counted; what is filed
+is the caller's lever. Each mismatch or missing-quota item is re-checked against live
+SAM (allocation still active, amount unchanged since the report) and dated by when the
+account's amount took its current value. States follow the rules table in
+``docs/plans/STORAGE_QUOTA_DRIFT.md``: ``ticket``, ``review``, ``in_grace``,
+``past_grace``, and ``changed`` for an item SAM moved since the report.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from typing import Any, Iterable, Optional
+
+from sqlalchemy.orm import Session, selectinload
+
+from sam.queries.directory_access import ACCESS_GRACE_PERIOD
+
+#: An amount held longer than this is SAM-side review, never a ticket.
+RECENT_DAYS = 90
+TICKETED = ('quota_mismatch', 'allocation_without_quota')
+STATES = ('ticket', 'review', 'in_grace', 'past_grace', 'changed')
+#: The quota source each resource's task trusts (the lane's daily JSON sources).
+TRUSTED_SOURCES = {'Campaign_Store': 'glade-json', 'Destor': 'desc1-json'}
+_TIB_TOLERANCE = 0.01
+
+
+@dataclass
+class DriftItem:
+    resource: str
+    category: str
+    projcode: str
+    state: str
+    facility: Optional[str] = None
+    account_id: Optional[int] = None
+    allocation_id: Optional[int] = None
+    shape: Optional[str] = None
+    sam_tib: Optional[float] = None
+    quota_tib: Optional[float] = None
+    target_tib: Optional[float] = None
+    held_since: Optional[datetime] = None
+    change_comment: Optional[str] = None
+    end_date: Optional[datetime] = None
+    lead: Optional[str] = None
+    last_end_date: Optional[datetime] = None
+    days_since_end: Optional[int] = None
+    filesets: list = field(default_factory=list)
+
+    @property
+    def key(self) -> tuple:
+        """The item key: a changed target supersedes the item."""
+        return (self.resource, self.account_id, self.target_tib)
+
+    def as_dict(self) -> dict[str, Any]:
+        out = {k: v for k, v in self.__dict__.items()}
+        for k in ('held_since', 'end_date', 'last_end_date'):
+            out[k] = out[k].isoformat() if out[k] else None
+        return out
+
+
+def shape_of(projcode: str, filesets: list[dict]) -> str:
+    """``subtree`` when a descendant's fileset counts toward the allocation."""
+    if any(f.get('projcode') not in (None, projcode) for f in filesets):
+        return 'subtree'
+    return 'multi_fileset' if len(filesets) > 1 else 'single'
+
+
+def _held_since(allocation, earlier) -> tuple[Optional[datetime], Optional[str]]:
+    """When ``allocation``'s amount took its value, and that change's comment.
+
+    A renewal is a new allocation row, so a NEW at the same amount as the previous
+    allocation on the account is not a change: look back through it.
+    """
+    from sam.accounting.allocations import replay_amount
+    rows = sorted(allocation.transactions,
+                  key=lambda t: (t.creation_time, t.allocation_transaction_id or 0))
+    amount, last = None, None
+    for t in rows:
+        before = amount
+        if t.transaction_type == 'NEW':
+            amount = float(t.transaction_amount or 0.0)
+        elif t.transaction_type in ('ADJUSTMENT', 'SUPPLEMENT', 'TRANSFER'):
+            amount = (amount or 0.0) + float(t.transaction_amount or 0.0)
+        else:
+            continue
+        if before is None or abs(amount - before) > _TIB_TOLERANCE:
+            last = t
+    if last is None:
+        return allocation.start_date, None
+    if last.transaction_type == 'NEW' and earlier:
+        prev, rest = earlier[0], earlier[1:]
+        if abs(replay_amount(prev.transactions) - float(allocation.amount)) <= _TIB_TOLERANCE:
+            return _held_since(prev, rest)
+    when = last.creation_time
+    if last.transaction_type == 'NEW' and allocation.start_date and allocation.start_date > when:
+        when = allocation.start_date
+    return when, last.transaction_comment
+
+
+def _allocations_by_id(session: Session, ids: Iterable[int]) -> dict:
+    from sam.accounting.allocations import Allocation
+    ids = sorted({i for i in ids if i is not None})
+    if not ids:
+        return {}
+    return {a.allocation_id: a for a in session.query(Allocation)
+            .options(selectinload(Allocation.transactions))
+            .filter(Allocation.allocation_id.in_(ids))}
+
+
+def _earlier_on_account(session: Session, allocation) -> list:
+    from sam.accounting.allocations import Allocation
+    return (session.query(Allocation)
+            .options(selectinload(Allocation.transactions))
+            .filter(Allocation.account_id == allocation.account_id,
+                    Allocation.deleted == False,  # noqa: E712
+                    Allocation.allocation_id != allocation.allocation_id,
+                    Allocation.start_date < allocation.start_date)
+            .order_by(Allocation.start_date.desc())
+            .all())
+
+
+def derive(session: Session, report: dict, *, now: Optional[datetime] = None) -> list[DriftItem]:
+    """Every drift item in ``report`` (a parsed ``quota_reconcile`` body), re-checked live."""
+    now = now or datetime.now()
+    resource = report['resource']
+    cats = report.get('categories', {})
+    candidates = [(c, i) for c in TICKETED for i in cats.get(c, ())]
+    allocs = _allocations_by_id(session, (i.get('allocation_id') for _, i in candidates))
+    items: list[DriftItem] = []
+    for category, raw in candidates:
+        alloc = allocs.get(raw.get('allocation_id'))
+        filesets = raw.get('filesets', [])
+        quota_tib = raw.get('quota_tib') if category == 'quota_mismatch' else 0.0
+        item = DriftItem(resource=resource, category=category, projcode=raw['projcode'],
+                         state='changed', sam_tib=raw.get('sam_tib'), quota_tib=quota_tib,
+                         shape=shape_of(raw['projcode'], filesets),
+                         filesets=[{'path': f.get('path'), 'projcode': f.get('projcode'),
+                                    'limit_tib': (f.get('limit_bytes') or 0) / 1024 ** 4}
+                                   for f in filesets]
+                         or [{'path': d.get('path'), 'projcode': raw['projcode'],
+                              'limit_tib': None} for d in raw.get('directories', ())])
+        items.append(item)
+        if alloc is None:
+            continue
+        project = alloc.account.project
+        item.account_id = alloc.account_id
+        item.allocation_id = alloc.allocation_id
+        item.facility = project.facility_name
+        item.end_date = alloc.end_date
+        item.lead = project.lead.username if project.lead else None
+        item.target_tib = float(alloc.amount)
+        if not alloc.is_active or abs(float(alloc.amount) - (raw.get('sam_tib') or 0)) > _TIB_TOLERANCE:
+            continue
+        item.held_since, item.change_comment = _held_since(alloc, _earlier_on_account(session, alloc))
+        recent = item.held_since is not None and now - item.held_since <= timedelta(days=RECENT_DAYS)
+        item.state = 'ticket' if recent else 'review'
+
+    for raw in cats.get('quota_after_expiry', ()):
+        ended = raw.get('last_end_date')
+        ended = datetime.fromisoformat(ended) if isinstance(ended, str) else ended
+        days = (now.date() - ended.date()).days if ended else None
+        items.append(DriftItem(
+            resource=resource, category='quota_after_expiry', projcode=raw['projcode'],
+            facility=raw.get('facility'), last_end_date=ended, days_since_end=days,
+            quota_tib=(raw.get('limit_bytes') or 0) / 1024 ** 4,
+            filesets=[{'path': raw.get('path'), 'projcode': raw['projcode'],
+                       'limit_tib': (raw.get('limit_bytes') or 0) / 1024 ** 4}],
+            state='in_grace' if days is not None and days <= ACCESS_GRACE_PERIOD else 'past_grace'))
+    return items
+
+
+def summarize(items: Iterable[DriftItem]) -> dict[str, dict[str, int]]:
+    """Counts by state, then by facility within each state."""
+    out: dict[str, dict[str, int]] = {}
+    for i in items:
+        by_fac = out.setdefault(i.state, {})
+        by_fac[i.facility or '-'] = by_fac.get(i.facility or '-', 0) + 1
+    return out

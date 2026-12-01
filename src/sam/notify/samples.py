@@ -41,6 +41,7 @@ _SUBJECTS = {
     'account_ticket': "New HPC User Request 'Ada Lovelace' for WRF-OCT-2026 [SAM-AR-41]",
     'xras_request_ticket': 'XRAS request NCAR4391 cannot be posted [SAM-XR-1446100]',
     'hpc_group_ticket': 'Unix group change: add 2 members to cgdoce [SAM-GM-12]',
+    'storage_quota_ticket': 'Storage quota changes for Campaign_Store: 3 projects [SAM-SQ-37-20261201]',
     'project_renewal': 'Your NSF NCAR project SCSG0001 has been renewed',
     'project_activation': 'Your NSF NCAR project SCSG0001 is now active',
     'project_adjustment': 'Your NSF NCAR project SCSG0001 allocations have been updated',
@@ -365,6 +366,36 @@ def _hpc_group_ticket() -> Dict[str, Any]:
     }
 
 
+def _storage_quota_ticket() -> Dict[str, Any]:
+    return {
+        'resource': 'Campaign_Store',
+        'report_date': '2026-12-01',
+        'snapshot_date': '2026-12-01 01:05:10',
+        'items': [
+            {'projcode': 'UTAM0017', 'facility': 'UNIV', 'lead': 'jlead',
+             'category': 'quota_mismatch', 'shape': 'single', 'sam_tib': 681.0,
+             'quota_tib': 510.0, 'changed': '2026-11-10', 'comment': None,
+             'end_date': '2027-02-28', 'prior_ticket': None,
+             'filesets': [{'path': '/gpfs/csfs1/univ/utam0017', 'projcode': 'UTAM0017',
+                           'limit_tib': 510.0}]},
+            {'projcode': 'UCSB0029', 'facility': 'UNIV', 'lead': 'alovelace',
+             'category': 'allocation_without_quota', 'shape': 'single', 'sam_tib': 100.0,
+             'quota_tib': 0.0, 'changed': '2026-11-06', 'comment': 'XRAS New',
+             'end_date': '2027-11-30', 'prior_ticket': 'RC-41000',
+             'filesets': [{'path': '/gpfs/csfs1/univ/ucsb0029', 'projcode': 'UCSB0029',
+                           'limit_tib': None}]},
+            {'projcode': 'NMMM0003', 'facility': 'NCAR', 'lead': 'cbabbage',
+             'category': 'quota_mismatch', 'shape': 'subtree', 'sam_tib': 16773.0,
+             'quota_tib': 16567.0, 'changed': '2026-09-22', 'comment': None,
+             'end_date': '2027-09-30', 'prior_ticket': None,
+             'filesets': [{'path': '/gpfs/csfs1/mmm/wmr', 'projcode': 'NMMM0048',
+                           'limit_tib': 3981.0},
+                          {'path': '/gpfs/csfs1/mmm/parc', 'projcode': 'NMMM0049',
+                           'limit_tib': 4262.0}]},
+        ],
+    }
+
+
 def sample_context(kind: str, facility: Optional[str] = None) -> Dict[str, Any]:
     """A builder-shaped context for ``kind``; raises ValueError on an unknown kind."""
     key = get_kind(kind).key
@@ -390,6 +421,8 @@ def sample_context(kind: str, facility: Optional[str] = None) -> Dict[str, Any]:
         return _xras_request_ticket()
     if key == 'hpc_group_ticket':
         return _hpc_group_ticket()
+    if key == 'storage_quota_ticket':
+        return _storage_quota_ticket()
     if key in _LIFECYCLE_ACTIONS:
         return _lifecycle(key)
     return _xras(key)
@@ -557,6 +590,22 @@ VARIABLE_NOTES: Dict[str, str] = {
     'mask_id': 'The SAM mask id of the head of the batch.',
     'masks_url': 'Link to the Group masks tab in SAM, filtered to the group, or empty.',
     'requested_by': 'The operator who opened the mask in SAM.',
+    'resource': 'Storage ticket: the disk resource, e.g. Campaign_Store.',
+    'report_date': "Storage ticket: the quota report's snapshot date.",
+    'snapshot_date': 'Storage ticket: when the quota source was read, or empty.',
+    'items': 'Storage ticket: one entry per project whose quota should change.',
+    'items.projcode': 'The project code.',
+    'items.facility': "The project's facility, or empty.",
+    'items.lead': "The project lead's username, or empty.",
+    'items.category': "'quota_mismatch' or 'allocation_without_quota'.",
+    'items.shape': "'single', 'multi_fileset' or 'subtree' (filesets of child projects).",
+    'items.sam_tib': "SAM's allocated amount in TiB: the requested quota.",
+    'items.quota_tib': 'The current quota in TiB (summed over the filesets), 0 if none.',
+    'items.changed': "The day SAM's amount took its current value.",
+    'items.comment': "That change's transaction comment, or empty.",
+    'items.end_date': 'The allocation end date, or empty.',
+    'items.filesets': 'The filesets the quota covers: each a path, its owning projcode and limit_tib.',
+    'items.prior_ticket': 'An earlier ticket that asked for this change and closed, or empty.',
     'request_number': 'The XRAS request number as last posted (NCAR#### or the projcode).',
     'xras_request_id': "The XRAS requestId, stable across the request's rename.",
     'title': 'The request title as XRAS posted it, or empty.',

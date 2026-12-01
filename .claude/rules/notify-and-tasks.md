@@ -52,7 +52,7 @@ makes `smtplib.SMTP` raise so no test can open a socket whatever its config.
 | **Approver's note** | `adminComments` from the XRAS reports feed (`src/sam/integration/xras_api/comments.py`, keyed by projcode + `actionId`), resolved by the Notify route and the `xras_notices` task and handed to `build_xras_messages(approver_comment=...)`. Fail-open: unconfigured/XRAS down/no match → `None` + one log line, never a withheld mail. `build_xras_messages` builds **one message per action**, as XRAS's award mail was: To the lead (the admin without a lead address), cc the admin when distinct, the note on it; `addressees` names them for the salutation. The dedup key stays on the To address. |
 | **Family addressing** | `NOTIFY_<FAMILY>_{CC,BCC,FROM,REPLY_TO}` (family = a `FAMILIES` key in `kinds.py`) is applied by the `Notifier`: cc/bcc **add** to the builder's own (people first, then the env mailbox), From/Reply-To fill only when the builder left them empty. On top, `notification_addressing` rows (scope = family, kind, or `{kind}-{facility}` stem, e.g. `expiration-WNA`) **always add**, read once per `Notifier` through the ledger's session factory, fail-open. Admin → Notifications → **Addressing** (`SYSTEM_ADMIN`) adds/removes rows; deployment defaults are shown read-only. `Message.copies()` is the one redirect-drop rule (transports and ledger read it); what left is recorded in `notification_log.copies` as `cc:a@x;bcc:b@y`. The CronJob forwards every non-empty `NOTIFY_*` by prefix. `NOTIFY_BCC` is the kind-blind global. |
 | **Account family** | `account_queue_summary` (the open queue to `NOTIFY_ACCOUNT_QUEUE_TO`, keyed on the day so the Send button and the weekly `account_queue_digest` task cannot both send it) `account_verify` (the public form's link + code; its context carries **nothing the visitor typed**) `account_rejected` (the reject form's checkbox, operator-chosen, keyed on `closed_at` so a reopen can notify again) `account_invite` (the sponsor's checkbox or Resend, keyed on `invite_sent_at`, the stamp its link is signed with; never carries the sponsor's note) `allocation_request_received` (a visitor's receipt for the request they filed at `/request`, sent after commit and keyed on the `xras_submission` row; it carries the year-long status link) `account_request_received` (the invitee's receipt, keyed on `completed_at`; it and the verify mail append the accepted EULA via `_agreement.{txt,html}`, passed in by the webapp because `sam.notify` cannot import it) and `account_ticket` (NUSD's text-only Jira ticket, keyed on the row, From/To `NOTIFY_ACCOUNT_TICKET_{FROM,TO}`; its subject ends in `[SAM-AR-<id>]`, the JQL handle a later lookup needs; with `TICKET_PROVIDER=jira-servicedesk` + `JIRA_WRITE_ENABLED` the same key files through the JSM API instead, mail on any failure, and the hourly reconcile learns keys into `external_ticket` under `JIRA_ENABLED` alone — `docs/plans/implemented/TICKET_PROVIDER.md` § 9). Keep `NOTIFY_ACCOUNT_CC` empty — it would copy every verification mail; a copy on the digest alone is a kind-scoped Addressing row. |
-| **Templates / overrides** | Admin → Notifications → **Templates** (`SYSTEM_ADMIN`) edits any of the 36 shipped files (`shipped_template_names()`); a save writes `notification_template_override` (keyed by file name) and the renderer prefers the row on the **next** renderer build, one `SELECT` per `Notifier`. Reset deletes the row. `sam/notify/samples.py` is both the preview input and the variables table; `_email_base.html` (underscore = developer-owned) is never editable. Save **renders** the body against the sample context, because a sandbox refusal is a runtime error. "Preview for" a real project goes through `sam/queries/notification_previews.py` (`build_xras_messages(kind=)` forces the template's kind). Record: `docs/plans/implemented/NOTIFICATION_TEMPLATE_EDITOR.md`. |
+| **Templates / overrides** | Admin → Notifications → **Templates** (`SYSTEM_ADMIN`) edits any of the 37 shipped files (`shipped_template_names()`); a save writes `notification_template_override` (keyed by file name) and the renderer prefers the row on the **next** renderer build, one `SELECT` per `Notifier`. Reset deletes the row. `sam/notify/samples.py` is both the preview input and the variables table; `_email_base.html` (underscore = developer-owned) is never editable. Save **renders** the body against the sample context, because a sandbox refusal is a runtime error. "Preview for" a real project goes through `sam/queries/notification_previews.py` (`build_xras_messages(kind=)` forces the template's kind). Record: `docs/plans/implemented/NOTIFICATION_TEMPLATE_EDITOR.md`. |
 
 **Batch knobs**: `send_many(chunk_size=N)` opens one transport connection per N
 *delivered* messages (`None` = one chunk, byte-identical to a plain batch) —
@@ -120,8 +120,8 @@ changes, one when a placeholder it blocked on is merged since (repost it), one w
 last refusal lacked now exists ("may now post" only when contracts were the last blockers) and one
 when a post applies; NUSD closes it. Keys
 `xras_ticket:<requestId>:{open,<digest>,merged:<placeholder>,contract:<grant>,applied}`.
-⚠️ **The CronJob's one ticket writer**: `TICKET_PROVIDER` and `JIRA_WRITE_ENABLED` reach the task
-pod from `tasks.env` alone, so no other task may call `provider_from_environment`
+⚠️ **One of the CronJob's two ticket writers**: `TICKET_PROVIDER` and `JIRA_WRITE_ENABLED` reach the
+task pod from `tasks.env` alone, so no task but these two may call `provider_from_environment`
 (`test_helm_jira_levers.py`). Prod files to Jira, armed with the floor
 `SAM_TASKS_XRAS_TICKETS_SINCE` (a request first refused before it is `predates_floor`, never
 opened; `webapp.env` carries the same value so its 422 promises no ticket, state `floored`); dev runs `TICKET_PROVIDER=dry-run` (logs, mints `DRY-<handle>`, outside `PROVIDERS` so
@@ -129,6 +129,22 @@ nothing reads it, refused to the webapp) and overrides the write lever and floor
 `XRAS_REQUEST_TICKETS_ENABLED` off, or `--dry-run`, reports only: the ledger and link rows commit
 on their own sessions. The webapp's 422 reads the state with no outbound call
 (`sam/queries/xras_request_tickets.py`). Record: `docs/plans/implemented/XRAS_REQUEST_TICKETS.md`.
+
+### The `storage_quota_tickets` task
+
+`src/scheduling/tasks/storage_quota_tickets.py`, weekdays 08:30 Mountain, `needs=('sam','status')`:
+one HSG digest per resource from the lane's latest uploaded `quota_reconcile` report
+(`quota_report`, trusted sources in `sam/queries/storage_drift.py`). The derivation is
+facility-blind; `SAM_TASKS_STORAGE_FACILITIES` limits only what is filed. Item rows
+(`quota_drift_item`, status DB) are written `pending` with the digest's handle before the
+filing and stamped with the key after; a crash in between is recovered by `find(handle)`.
+Keys `storage_quota:<resource_id>:{<YYYYMMDD>:open,<ticket>:matched:<accounts>,<ticket>:complete}`.
+⚠️ **The CronJob's second ticket writer**: prod's `tasks.env` already arms Jira writes, so
+`STORAGE_QUOTA_TICKETS_ENABLED` (`"0"` in both envs, pinned by `test_helm_jira_levers.py`) is
+all that keeps it in shadow; arming without `JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID` raises, and
+a digest past `SAM_TASKS_STORAGE_TICKET_MAX_ITEMS` (60) raises before filing. A report older
+than three days (by `report_date`, the lane's clock) fails that resource. Plan:
+`docs/plans/STORAGE_QUOTA_DRIFT.md`.
 
 ### The `directory_report` task
 

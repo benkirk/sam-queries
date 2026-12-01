@@ -15,7 +15,7 @@ ledger and link rows commit on their own sessions, so the runner's rollback cann
 undo them). On: file through ``TICKET_PROVIDER``, raising when it cannot write;
 samuel-dev runs ``dry-run``. ``SAM_TASKS_XRAS_TICKETS_SINCE`` (an ISO date) is the
 arming floor: a request refused before it never gets a ticket opened.
-WARNING: the CronJob's one ticket writer.
+WARNING: one of the CronJob's two ticket writers (with storage_quota_tickets).
 Design: docs/plans/implemented/XRAS_REQUEST_TICKETS.md.
 """
 

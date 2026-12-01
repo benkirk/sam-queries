@@ -28,7 +28,8 @@ DEFAULT_AUTOMATION_NOTE = (
 ACCOUNT_KIND = 'account'
 XRAS_REQUEST_KIND = 'xras_request'
 HPC_GROUP_KIND = 'hpc_group'
-KINDS: Tuple[str, ...] = (ACCOUNT_KIND, XRAS_REQUEST_KIND, HPC_GROUP_KIND)
+STORAGE_QUOTA_KIND = 'storage_quota'
+KINDS: Tuple[str, ...] = (ACCOUNT_KIND, XRAS_REQUEST_KIND, HPC_GROUP_KIND, STORAGE_QUOTA_KIND)
 
 
 class TicketSourceUnavailable(Exception):

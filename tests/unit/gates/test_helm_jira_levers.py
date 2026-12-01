@@ -1,8 +1,9 @@
 """Drift gates for the ticket-provider levers in the chart.
 
 Production ships armed (API create, mail fallback); the CronJob never inherits
-the webapp's write levers, and production's tasks env grants them to the one
-writer, xras_request_tickets; samuel-dev ships mute, that writer on the dry-run provider. Flipping any of these is
+the webapp's write levers, and production's tasks env grants them to the
+writers, xras_request_tickets and the shadowed storage_quota_tickets; samuel-dev ships
+mute, its writers on the dry-run provider. Flipping any of these is
 a deliberate edit here as well as in the values file.
 """
 import yaml
@@ -63,11 +64,19 @@ class TestTheCronJobWritesThroughOneTaskOnly:
         assert date.fromisoformat(tasks_env['SAM_TASKS_XRAS_TICKETS_SINCE'])
 
     def test_no_other_task_reaches_a_ticket_writer(self):
-        """The grant is safe only while xras_request_tickets is the one task that files."""
+        """The grant is safe only while these two file, each behind its own lever."""
         tasks = REPO_ROOT / 'src' / 'scheduling' / 'tasks'
         writers = sorted(p.name for p in tasks.glob('*.py')
                          if 'provider_from_environment' in p.read_text())
-        assert writers == ['xras_request_tickets.py']
+        assert writers == ['storage_quota_tickets.py', 'xras_request_tickets.py']
+
+    def test_storage_quota_tickets_ships_in_shadow(self):
+        """Prod's tasks.env already arms Jira writes; this lever alone keeps the digest unfiled."""
+        for name in ('values.yaml', 'values-dev.yaml'):
+            env = _values(name)['tasks']['env']
+            assert env['STORAGE_QUOTA_TICKETS_ENABLED'] == '0', name
+            assert 'storage_quota_tickets' not in env['SAM_TASKS_DISABLED'].split(','), name
+        assert 'JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID' not in _values()['tasks']['env']
 
     def test_the_ticket_task_files_on_the_allocations_type(self):
         """Smoked as RC-40559 (2026-10-15). The CronJob forwards no JIRA_<KIND>_* by

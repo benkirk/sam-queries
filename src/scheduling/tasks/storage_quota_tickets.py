@@ -1,0 +1,353 @@
+"""``storage_quota_tickets``: one digest ticket per resource asking HSG to fix recent quota drift.
+
+Weekdays 08:30 Mountain. From the latest report of each trusted lane source it files one
+digest of the ``ticket`` items (amount changed within 90 days) not already on an open
+ticket, within ``SAM_TASKS_STORAGE_FACILITIES``; comments as filed items come to match and
+once a ticket may close; and resolves an item whose target changed or whose ticket closed,
+so it rejoins the next digest. ``STORAGE_QUOTA_TICKETS_ENABLED`` off, or ``--dry-run``:
+report only. A report over three days old fails that resource. Item rows
+(``quota_drift_item``) commit on their own session. Plan: docs/plans/STORAGE_QUOTA_DRIFT.md.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from typing import Any, Dict, List, Optional
+from zoneinfo import ZoneInfo
+
+from scheduling.registry import TaskResult, task
+from scheduling.schedules import AnyOf, Weekly, to_local_naive
+from scheduling.tasks._notice_common import new_sam_session, positive_int_env
+
+_TZ = ZoneInfo('America/Denver')
+SCHEDULE = AnyOf(*(Weekly(day, 8, 30, tz='America/Denver') for day in range(5)))
+
+OPERATOR = 'task:storage_quota_tickets'
+ENABLED_ENV = 'STORAGE_QUOTA_TICKETS_ENABLED'
+FACILITIES_ENV = 'SAM_TASKS_STORAGE_FACILITIES'
+MAX_ENV = 'SAM_TASKS_STORAGE_TICKET_MAX_ITEMS'
+DEFAULT_MAX = 60
+#: Armed without it the RC desk's default type ("Add a user") would take the digest.
+REQUEST_TYPE_ENV = 'JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID'
+STALE_DAYS = 3
+ENTITY_TYPE = 'storage_quota_digest'
+LEDGER_KIND = 'storage_quota_ticket'
+_TIB_TOLERANCE = 0.01
+
+
+class TicketWritesUnavailable(RuntimeError):
+    """Armed, but the provider cannot write or the request type is unset."""
+
+
+class DigestTooLarge(RuntimeError):
+    """A digest past ``SAM_TASKS_STORAGE_TICKET_MAX_ITEMS``. Nothing was filed."""
+
+    def __init__(self, message: str, *, items: int, cap: int) -> None:
+        super().__init__(message)
+        self.task_detail = {'items': items, 'cap': cap, 'aborted_before_filing': True}
+
+
+def armed() -> bool:
+    from sam.integration._config import config_bool
+    return config_bool(ENABLED_ENV, False)
+
+
+def facilities() -> frozenset:
+    raw = os.environ.get(FACILITIES_ENV, '')
+    return frozenset(f.strip().upper() for f in raw.split(',') if f.strip())
+
+
+def ticket_handle(resource_id: int, day: date) -> str:
+    """``SAM-SQ-<resource_id>-<YYYYMMDD>``; ends in digits, as Jira's find needs."""
+    return f'SAM-SQ-{resource_id}-{day:%Y%m%d}'
+
+
+def open_key(resource_id: int, day: date) -> str:
+    return f'storage_quota:{resource_id}:{day:%Y%m%d}:open'
+
+
+def matched_key(resource_id: int, ticket: str, account_ids) -> str:
+    return f"storage_quota:{resource_id}:{ticket}:matched:{','.join(map(str, sorted(account_ids)))}"
+
+
+def complete_key(resource_id: int, ticket: str) -> str:
+    return f'storage_quota:{resource_id}:{ticket}:complete'
+
+
+@dataclass
+class ResourcePlan:
+    """What one run owes one resource; built without writing anything."""
+
+    file: list = field(default_factory=list)          # DriftItems for the new digest
+    resolve: list = field(default_factory=list)       # (row, resolution)
+    keep: list = field(default_factory=list)          # rows still open
+    prior: Dict[int, str] = field(default_factory=dict)
+
+
+def plan_resource(items, open_rows, *, closed_tickets, matched_projcodes,
+                  scope: frozenset) -> ResourcePlan:
+    """Reconcile filed rows against this run's derivation and pick the new digest."""
+    from sam.queries.storage_drift import TICKETED
+    plan = ResourcePlan()
+    drifting = {i.account_id: i for i in items
+                if i.category in TICKETED and i.account_id is not None}
+    covered = set()
+    for row in open_rows:
+        cur = drifting.get(row.account_id)
+        if cur is None:
+            plan.resolve.append((row, 'matched' if row.projcode in matched_projcodes
+                                 else 'cleared'))
+        elif cur.state == 'changed':
+            plan.keep.append(row)
+            covered.add(row.account_id)
+        elif abs((cur.target_tib or 0) - row.target_tib) > _TIB_TOLERANCE:
+            plan.resolve.append((row, 'superseded'))
+            plan.prior[row.account_id] = row.ticket_key
+        elif row.ticket_key in closed_tickets:
+            plan.resolve.append((row, 'ticket_closed'))
+            plan.prior[row.account_id] = row.ticket_key
+        else:
+            plan.keep.append(row)
+            covered.add(row.account_id)
+    plan.file = sorted(
+        (i for i in items if i.state == 'ticket' and i.account_id not in covered
+         and (not scope or (i.facility or '').upper() in scope)),
+        key=lambda i: (i.facility or '', i.projcode))
+    return plan
+
+
+def digest_context(resource: str, report, items, prior: Dict[int, str]) -> dict:
+    """The ``storage_quota_ticket`` template's context."""
+    def tib(x):
+        return None if x is None else round(x, 2)
+    return {
+        'resource': resource,
+        'report_date': report.report_date.isoformat(),
+        'snapshot_date': report.snapshot_date.isoformat(sep=' ') if report.snapshot_date else None,
+        'items': [{
+            'projcode': i.projcode, 'facility': i.facility, 'lead': i.lead,
+            'category': i.category, 'shape': i.shape,
+            'sam_tib': tib(i.target_tib), 'quota_tib': tib(i.quota_tib),
+            'changed': i.held_since.date().isoformat() if i.held_since else None,
+            'comment': (i.change_comment or '').strip() or None,
+            'end_date': i.end_date.date().isoformat() if i.end_date else None,
+            'filesets': [{'path': f['path'], 'projcode': f['projcode'],
+                          'limit_tib': tib(f['limit_tib'])} for f in i.filesets],
+            'prior_ticket': prior.get(i.account_id),
+        } for i in items],
+    }
+
+
+def _summary(resource: str, n: int, handle: str) -> str:
+    return f'Storage quota changes for {resource}: {n} project{"s" if n != 1 else ""} [{handle}]'
+
+
+@task(name='storage_quota_tickets', schedule=SCHEDULE, needs=('sam', 'status'),
+      expected_runtime=timedelta(minutes=2),     # lease knob: the 900 s floor
+      description='File one digest ticket per resource for recent storage quota drift')
+def storage_quota_tickets(ctx) -> TaskResult:
+    from sqlalchemy.orm import Session
+
+    from sam.integration.tickets import STORAGE_QUOTA_KIND, TicketDraft
+    from sam.integration.tickets.filing import LinkTarget, file_once
+    from sam.integration.tickets.queries import tickets_for
+    from sam.notify import Notifier
+    from sam.notify.base import Channel, Message, Recipient
+    from sam.notify.ledger import NotificationLedger
+    from sam.queries import storage_drift as sd
+    from sam.resources.resources import Resource
+    from system_status.models.quota import QuotaDriftItem
+    from system_status.queries.quota_reports import latest_report, report_body
+
+    now_local = to_local_naive(ctx.occurrence, _TZ)
+    today = now_local.date()
+    scope = facilities()
+    writing = armed() and not ctx.dry_run
+
+    def sam_factory():
+        return new_sam_session(ctx.sam_session)
+
+    def status_factory():
+        # The mapper routes Flask-SQLAlchemy's session to the status bind; a plain one ignores it.
+        return Session(ctx.status_session.get_bind(QuotaDriftItem))
+
+    ledger = NotificationLedger(sam_factory)
+    notifier = Notifier(ledger=ledger)
+    detail: Dict[str, Any] = {'armed': armed(), 'writing': writing, 'facilities': sorted(scope),
+                              'provider': None, 'resources': {}}
+    failures = 0
+    work = []
+    for name, source in sd.TRUSTED_SOURCES.items():
+        res = Resource.get_by_name(ctx.sam_session, name)
+        report = latest_report(ctx.status_session, name, source)
+        rd: Dict[str, Any] = {'source': source,
+                              'report_date': report.report_date.isoformat() if report else None}
+        detail['resources'][name] = rd
+        if res is None or report is None or (today - report.report_date).days > STALE_DAYS:
+            rd['stale'] = True
+            failures += 1
+            ctx.logger.warning('%s: no %s report within %d days', name, source, STALE_DAYS)
+            continue
+        body = report_body(report)
+        items = sd.derive(ctx.sam_session, body, now=now_local)
+        open_rows = (ctx.status_session.query(QuotaDriftItem)
+                     .filter(QuotaDriftItem.resource == name,
+                             QuotaDriftItem.status.in_(('pending', 'filed'))).all())
+        links = tickets_for(ctx.sam_session, ENTITY_TYPE, [res.resource_id])
+        closed = {t.ticket_key for t in links.get(res.resource_id, ()) if not t.is_active}
+        matched = {m['projcode'] for m in body.get('categories', {}).get('matched', ())}
+        plan = plan_resource(items, [r for r in open_rows if r.status == 'filed'],
+                             closed_tickets=closed, matched_projcodes=matched, scope=scope)
+        rd.update({
+            'stale': False, 'states': sd.summarize(items), 'file': len(plan.file),
+            'kept': len(plan.keep), 'pending': sum(r.status == 'pending' for r in open_rows),
+            'resolve': [{'projcode': r.projcode, 'ticket': r.ticket_key, 'resolution': why}
+                        for r, why in plan.resolve],
+            'items': [{'projcode': i.projcode, 'facility': i.facility, 'shape': i.shape,
+                       'sam_tib': i.target_tib, 'quota_tib': i.quota_tib,
+                       'changed': i.held_since.isoformat() if i.held_since else None,
+                       'prior_ticket': plan.prior.get(i.account_id)} for i in plan.file],
+        })
+        if plan.file:
+            context = digest_context(name, report, plan.file, plan.prior)
+            subject = _summary(name, len(plan.file), ticket_handle(res.resource_id, today))
+            rd['digest'] = notifier.preview(Message(
+                kind=LEDGER_KIND, recipient=Recipient('preview', name='HSG', role='operator',
+                                                      channel=Channel.TICKET),
+                subject=subject, context=context, dedup_key=None)).text
+        work.append((res, report, plan, [r for r in open_rows if r.status == 'pending']))
+
+    if not writing:
+        verb = 'dry run' if ctx.dry_run else 'shadow'
+        return TaskResult(detail=detail, partial_failures=failures, message=(
+            f'{verb}: ' + '; '.join(
+                f"{n}: would file {r['file']}, resolve {len(r['resolve'])}"
+                if not r.get('stale') else f'{n}: stale report'
+                for n, r in detail['resources'].items())))
+
+    # Guards, before any write.
+    from sam.integration.tickets.registry import provider_from_environment
+    provider = provider_from_environment(interactive=False)
+    if provider is None or not provider.write_configured:
+        raise TicketWritesUnavailable(
+            f'{ENABLED_ENV} is on but TICKET_PROVIDER cannot write '
+            f'({provider.name if provider else "mail"}); nothing was filed')
+    if provider.name != 'dry-run' and not os.environ.get(REQUEST_TYPE_ENV, '').strip():
+        raise TicketWritesUnavailable(f'{ENABLED_ENV} is on but {REQUEST_TYPE_ENV} is unset; '
+                                      'nothing was filed')
+    detail['provider'] = provider.name
+    cap = positive_int_env(MAX_ENV, DEFAULT_MAX)
+    biggest = max((len(plan.file) for _, _, plan, _ in work), default=0)
+    if biggest > cap:
+        raise DigestTooLarge(f'a digest of {biggest} items exceeds {MAX_ENV}={cap}; '
+                             'nothing was filed', items=biggest, cap=cap)
+
+    def message(res, key: str, subject: str, context=None) -> Message:
+        return Message(kind=LEDGER_KIND,
+                       recipient=Recipient(provider.destination, name='HSG', role='operator',
+                                           channel=Channel.TICKET),
+                       subject=subject, context=context or {},
+                       entity=(ENTITY_TYPE, res.resource_id), dedup_key=key,
+                       requested_by=OPERATOR)
+
+    def comment(res, ticket: str, key: str, text: str) -> bool:
+        if ledger.already_sent(key):
+            return True
+        msg = message(res, key, f'comment on {ticket}')
+        try:
+            provider.comment(ticket, text, internal=True)
+        except Exception as exc:                        # noqa: BLE001
+            ledger.record(msg, status='failed', transport=provider.name,
+                          detail=f'{type(exc).__name__}: {exc}')
+            ctx.logger.warning('%s: comment on %s failed: %s', res.resource_name, ticket, exc)
+            return False
+        ledger.record(msg, status='sent', transport=provider.name, detail=ticket)
+        return True
+
+    for res, report, plan, pending in work:
+        rd = detail['resources'][res.resource_name]
+        rd.update(filed=None, comments=0, recovered=0)
+        still_open = {r.ticket_key for r in plan.keep}
+        with status_factory() as s:
+            # A pending row holds its digest's handle: a crash after the create links it, else drops it.
+            for row in pending:
+                found = provider.find(row.ticket_key)
+                live = s.get(QuotaDriftItem, row.quota_drift_item_id)
+                if found is not None:
+                    live.ticket_key, live.status, live.filed_at = found.key, 'filed', ctx.now
+                    still_open.add(found.key)
+                    rd['recovered'] += 1
+                else:
+                    s.delete(live)
+            for row, why in plan.resolve:
+                live = s.get(QuotaDriftItem, row.quota_drift_item_id)
+                live.status, live.resolution, live.resolved_at = 'resolved', why, ctx.now
+            for row in plan.keep:
+                s.get(QuotaDriftItem, row.quota_drift_item_id).last_seen = ctx.now
+            s.commit()
+
+        by_ticket: Dict[str, List] = {}
+        for row, why in plan.resolve:
+            by_ticket.setdefault(row.ticket_key, []).append((row, why))
+        for ticket, rows in by_ticket.items():
+            lines = [f'- {r.projcode}: ' + ('quota now matches SAM' if why == 'matched'
+                     else 'no longer drifting (allocation ended or changed)' if why == 'cleared'
+                     else f'SAM target changed from {r.target_tib:g} TiB; it follows on the next digest'
+                     if why == 'superseded' else 'this ticket closed; it rejoins the next digest')
+                     for r, why in rows]
+            if comment(res, ticket, matched_key(res.resource_id, ticket,
+                                                [r.account_id for r, _ in rows]),
+                       'Storage quota update from SAM:\n' + '\n'.join(lines)):
+                rd['comments'] += 1
+            if ticket not in still_open and ticket not in {r.ticket_key for r, w in rows
+                                                           if w == 'ticket_closed'}:
+                if comment(res, ticket, complete_key(res.resource_id, ticket),
+                           'All items on this ticket are complete in SAM; it may close.'):
+                    rd['comments'] += 1
+
+        if not plan.file:
+            continue
+        handle = ticket_handle(res.resource_id, today)
+        with status_factory() as s:
+            rows = [QuotaDriftItem(
+                resource=res.resource_name, account_id=i.account_id, projcode=i.projcode,
+                facility=i.facility, category=i.category, shape=i.shape, sam_tib=i.sam_tib,
+                quota_tib=i.quota_tib, target_tib=i.target_tib, status='pending',
+                ticket_key=handle, prior_ticket_key=plan.prior.get(i.account_id),
+                first_seen=ctx.now, last_seen=ctx.now) for i in plan.file]
+            s.add_all(rows)
+            s.commit()
+            ids = [r.quota_drift_item_id for r in rows]
+        subject = _summary(res.resource_name, len(plan.file), handle)
+        filed = message(res, open_key(res.resource_id, today), subject,
+                        digest_context(res.resource_name, report, plan.file, plan.prior))
+        filing = file_once(
+            provider, ledger, filed, handle=handle, render=lambda m=filed: notifier.preview(m),
+            draft=lambda rendered, m=filed: TicketDraft(
+                handle=handle, summary=m.subject, body=rendered.text, kind=STORAGE_QUOTA_KIND),
+            target=LinkTarget(ENTITY_TYPE, res.resource_id, OPERATOR),
+            session_factory=sam_factory, label=f'{res.resource_name} digest')
+        with status_factory() as s:
+            live = s.query(QuotaDriftItem).filter(
+                QuotaDriftItem.quota_drift_item_id.in_(ids)).all()
+            if filing.ok and filing.ref is not None:
+                for row in live:
+                    row.ticket_key, row.status, row.filed_at = filing.ref.key, 'filed', ctx.now
+                rd['filed'] = filing.ref.key
+            else:
+                for row in live:
+                    s.delete(row)
+                rd['filed'] = None
+                rd['filing'] = filing.status
+                if not filing.ok:
+                    failures += 1
+                    rd['error'] = str(filing.error)
+            s.commit()
+
+    return TaskResult(detail=detail, partial_failures=failures, message='; '.join(
+        f"{n}: stale report" if r.get('stale') else
+        f"{n}: filed {r.get('filed') or 'nothing'} ({r['file']} items), "
+        f"{len(r['resolve'])} resolved, {r.get('comments', 0)} comments"
+        for n, r in detail['resources'].items()) + f' through {provider.name}')

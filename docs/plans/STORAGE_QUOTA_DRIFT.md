@@ -5,14 +5,15 @@ each piece lands.
 
 ## Progress
 
-- [ ] Phase 0.0 baseline: Ben refreshes local dev from prod
-- [ ] Phase 0.1 `01_link_directories.sql` written, rehearsed, applied by Ben
+- [x] Phase 0.0 baseline: Ben refreshed local dev from prod (2026-11-30)
+- [ ] Phase 0.1 `01_link_directories.sql` written and rehearsed (counts match the report); Ben applies
 - [ ] Phase 0.2 `02_add_missing_allocations.sql` (after Ben marks the seven)
 - [ ] Phase 0.3 worksheet, then `03_accept_old_drift.sql` (after Ben marks it)
-- [x] PR B: report storage and upload endpoint (the item lifecycle column is `status`:
+- [x] PR B: report storage and upload endpoint, #983 (the item lifecycle column is `status`:
   pending, filed, resolved; items also carry `shape` and `prior_ticket_key`)
-- [ ] PR A: lane and CLI (live Destor, facility, upload)
-- [ ] PR C: the task, in shadow
+- [x] PR A: lane and CLI (live Destor, facility, upload), #984
+- [x] PR C: the task, in shadow (`SAM_TASKS_STORAGE_FACILITIES=UNIV,WNA` ships here, so the
+  shadow detail is what arming would file; PR D flips the lever and sets the request type)
 - [ ] PR D: arm production (needs the Jira destination from Ben)
 - [ ] PR E: `sam-admin storage drift`
 
