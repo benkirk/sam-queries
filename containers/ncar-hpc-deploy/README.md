@@ -90,8 +90,8 @@ takes schedule rows plus one cron line per host.
 | cadence | prod steps | dev steps |
 |---|---|---|
 | `rapid` (*/5) | collectors, `jobhist-sync rapid` | collectors |
-| `hourly` | `accounting-comp --last 2d` | same |
-| `daily` (01:07) | `jobhist-sync daily`, `accounting-comp --last 7d`, `accounting-disk`, `quota-reconcile`, `quota-upload` | the last four |
+| `hourly` | `accounting-comp --last 2d`; casper: `quota-reconcile`, `quota-upload` | same |
+| `daily` (01:07) | `jobhist-sync daily`, `accounting-comp --last 7d`, `accounting-disk` | the last two |
 | `weekly` (Sat) | `jobhist-sync weekly` | none |
 
 - A failed step does not stop the tick. The tick exits with the worst step's
@@ -212,7 +212,8 @@ Gotchas:
   filesets, unlinked directories and system accounts are reported and exit 0.
   Reloading the same file would repeat the same rows; to rerun one, delete
   `lanes/<lane>/state/disk-<key>.stamp`.
-- `quota-reconcile` runs right after `accounting-disk` and is report-only. It reconciles
+- `quota-reconcile` runs hourly on casper (HSG rewrites `cs_usage.json` at :05 each hour, and
+  the drift task reads the upload in business hours) and is report-only. It reconciles
   SAM's disk allocations against Campaign_Store's `cs_usage.json`, the newest
   `acct.glade` file and Destor's live quotas. Each source writes
   `state/quota-reconcile/<resource>.<key>.<date>.json` plus a `.latest.json` link, and
@@ -224,22 +225,19 @@ Gotchas:
     pid leaves the previous snapshot, and the host half never fails the job: the report's
     `snapshot_date` and the drift task's staleness guard show a stale one. The weekly
     `acct.desc1` file stays the disk ingest's usage source only.
-  - A source reruns only when its file is newer than its last report: daily for the
-    JSON sources, weekly for the acct file.
+  - A source reruns only when its file is newer than its last report: hourly for the
+    JSON sources, weekly for the acct file. A rerun the same day rewrites that day's report.
   - Writes are blocked three ways. The job takes no argument but `--dry-run`, JSON mode
     refuses the write flags, and with no `env.quota-reconcile` overlay it runs on the
     read-only role. Do not add that overlay.
   - `--verify-paths` is added when the filesystem mount is bound.
   - Reports are pruned after `QUOTA_REPORT_DAYS` (90). To rerun a source, delete its
     `.latest.json`.
-- `quota-upload` follows and POSTs each `.latest.json` SAMuel has not received to
-  `/api/v1/status/quota-reconcile`, with the status API key from `env.quota-upload` (a
-  symlink to `env.collectors`). A report is marked sent in `state/quota-upload/<tag>` only
-  on success, so a failed upload retries on the next run, and a report rewritten since its
-  mark (a same-day rerun) is sent again, replacing SAMuel's copy. A report with no `source_key`
-  (written before the upload job) is skipped, not failed, and a link whose report was
-  pruned is skipped. SAMuel keeps one report per
-  resource, source and snapshot date for its storage quota drift task.
+- `quota-upload` follows and POSTs each `.latest.json` not yet sent, or rewritten since,
+  to `/api/v1/status/quota-reconcile` (SAMuel keeps one per resource, source and snapshot
+  date), with the key from `env.quota-upload`, a symlink to `env.collectors`. The mark in
+  `state/quota-upload/<tag>` is written only on success, so a failure retries next run. A
+  report with no `source_key` (older than this job) or a pruned link is skipped, not failed.
 - The `accounting-comp` smoke step runs the job's fallback ladder with
   `--dry-run`, and `--skip-errors` still exits 2 when rows were skipped. A bad
   data day therefore fails every candidate, but the same data is already
