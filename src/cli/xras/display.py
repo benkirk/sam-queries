@@ -219,8 +219,8 @@ def display_award_audit(ctx, payload) -> None:
             f"{text(r['sam_begin'])} .. {text(r['sam_end'])}",
             ', '.join(styled(k, _AUDIT_STYLE) for k in r['issues']))
     print_table(ctx.console, table)
-    counts = ', '.join(f'{k} {n}' for k, n in payload['counts'].items() if n)
-    ctx.console.print(f"{payload['mismatched']} of {fmt.plural(payload['checked'], 'row', 'rows')} "
+    counts = ', '.join(f'{k} {fmt.number(n)}' for k, n in payload['counts'].items() if n)
+    ctx.console.print(f"{fmt.number(payload['mismatched'])} of {fmt.plural(payload['checked'], 'row', 'rows')} "
                       f"mismatched; {counts}")
     if payload.get('retired_skipped'):
         ctx.console.print(f"Skipped {fmt.plural(payload['retired_skipped'], 'award', 'awards')} "
@@ -277,18 +277,18 @@ def display_repost_wait(ctx, payload) -> None:
     for kind, g in payload['by_blocker'].items():
         blockers.add_row(kind, fmt.number(g['blockers']), fmt.number(g['blockers_cleared']),
                          _wait_cell(g['blocker_a']),
-                         ', '.join(f'{s} {n}' for s, n in g['sources'].items()) or BLANK)
+                         ', '.join(f'{s} {fmt.number(n)}' for s, n in g['sources'].items()) or BLANK)
     print_table(ctx.console, blockers)
 
     w, t = payload['waiting'], payload['ticket']
     ctx.console.print(
-        f"Still waiting: {w['count']} (age median {fmt.amount(w['age']['median_h'])} h); "
-        f"cleared in SAM but not re-posted: {w['cleared_not_reposted']} "
+        f"Still waiting: {fmt.number(w['count'])} (age median {fmt.amount(w['age']['median_h'])} h); "
+        f"cleared in SAM but not re-posted: {fmt.number(w['cleared_not_reposted'])} "
         f"(median {fmt.amount(w['since_cleared']['median_h'])} h since)")
     ctx.console.print(
-        f"NUSD tickets: {t['opened']}; 'repost it' comments: {t['repost_asked']}; "
+        f"NUSD tickets: {fmt.number(t['opened'])}; 'repost it' comments: {fmt.number(t['repost_asked'])}; "
         f"comment -> applied median {fmt.amount(t['asked_to_applied']['median_h'])} h")
-    linked = ', '.join(f'{k} {n}' for k, n in payload['linked_by'].items())
+    linked = ', '.join(f'{k} {fmt.number(n)}' for k, n in payload['linked_by'].items())
     ctx.console.print(f'Linked to the applied post by: {linked}', style='dim')
     _episode_table(ctx, 'Oldest waiting', w['oldest'])
     if payload.get('episodes'):
