@@ -1,5 +1,5 @@
 #!/bin/bash
-# Report-only quota reconcile after the disk ingest: SAM disk allocations against filesystem
+# Report-only hourly quota reconcile: SAM disk allocations against filesystem
 # quotas, one JSON report per source in $NHD_STATE/quota-reconcile/ plus <R>.<key>.latest.json.
 # Destor reads the live lfs snapshot the host half writes (prejob_quota_reconcile).
 # A source reruns only when its file is newer than its latest report. Writes are blocked three
