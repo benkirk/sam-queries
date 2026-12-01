@@ -50,6 +50,11 @@ def sam_resources_by_xras_id(session, resource_ids: Iterable[int],
     return {rid: by_key[key] for rid, key in wanted.items() if key in by_key}
 
 
+def is_yes_no(units: Optional[str]) -> bool:
+    """XRAS's "Yes/No" unit is a checkbox, not an amount."""
+    return (units or '').replace(' ', '').lower() == 'yes/no'
+
+
 def resources_with_limits(session, resources: List[Dict[str, Any]],
                           keys: Optional[Mapping[int, int]], type_name: Optional[str],
                           held: Iterable[int] = ()) -> List[Dict[str, Any]]:
@@ -76,8 +81,7 @@ def annotate_resources(resources: List[Dict[str, Any]], sam: Mapping[int, Any],
         resource = sam.get(r['resource_id'])
         r['sam_name'] = resource.resource_name if resource is not None else None
         r['limit'] = limits.get(r['sam_name']) if r['sam_name'] else None
-        # XRAS's "Yes/No" unit is a checkbox, not an amount.
-        r['yes_no'] = (r.get('units') or '').replace(' ', '').lower() == 'yes/no'
+        r['yes_no'] = is_yes_no(r.get('units'))
         if getattr(r['limit'], 'withheld', False):
             if r['resource_id'] not in held:
                 continue

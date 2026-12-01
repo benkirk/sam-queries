@@ -47,7 +47,7 @@
 {%- set _owned = _posted and _posted != (form.get('suggested_' ~ r.resource_id) if form else none) -%}
 <tr class="amount-row{{ ' amount-row-available' if not selected }}" data-amount-row data-order="{{ order }}">
     <td>{{ r.name }}
-        {%- if r.units and not r.yes_no %} <span class="small text-muted text-nowrap">{{ r.units }}</span>{% endif %}
+        {%- if r.units and not r.yes_no %} <span class="small text-muted text-nowrap">{{ r.units | fmt_unit }}</span>{% endif %}
         {%- if adv %}
         {#- The sentence from sm up; a phone's narrow name cell gets the short form. -#}
         <div class="small text-muted amount-advice">
