@@ -288,8 +288,8 @@ class XrasCommand(BaseCommand):
         """XRAS awarded vs SAM allocated. 0 when every award matches, 1 on any mismatch, 2 could-not-ask."""
         from sam.integration.xras_api import (XrasApiClient, XrasSourceUnavailable,
                                               get_resources, xras_api_configured)
-        from sam.integration.xras_api.people import resource_key_map
-        from sam.queries.xras_award_audit import audit_awards, fetch_award_lines
+        from sam.queries.xras_award_audit import (audit_awards, award_resource_keys,
+                                                  fetch_award_lines)
 
         if not xras_api_configured():
             self.ctx.console.print(
@@ -299,7 +299,7 @@ class XrasCommand(BaseCommand):
         try:
             lines, complete = fetch_award_lines(XrasApiClient.from_environment(),
                                                 projcode=projcode, include_expired=bool(projcode))
-            keys = resource_key_map(get_resources())
+            keys = award_resource_keys(get_resources())
         except XrasSourceUnavailable as exc:
             self.ctx.console.print(f'[red]XRAS unavailable: {exc}[/red]')
             return EXIT_ERROR
