@@ -77,13 +77,15 @@ class TestTheRegistration:
         assert TASKS[NAME].needs == ('sam', 'status')
         assert lease_for(TASKS[NAME].expected_runtime).total_seconds() > int(deadline.group(1))
 
-    def test_values_names_it_and_ships_it_in_shadow(self):
-        """`SAM_TASKS_DISABLED` is fail-OPEN; the lever is what keeps prod from filing."""
+    def test_values_names_it_armed_in_prod_and_shadow_on_dev(self):
+        """`SAM_TASKS_DISABLED` is fail-OPEN; the lever alone decides whether prod files."""
         text = (REPO_ROOT / 'helm' / 'values.yaml').read_text()
         assert NAME in text
-        for name in ('values.yaml', 'values-dev.yaml'):
+        for name, lever in (('values.yaml', '1'), ('values-dev.yaml', '0')):
             env = yaml.safe_load((REPO_ROOT / 'helm' / name).read_text())['tasks']['env']
-            assert env[mod.ENABLED_ENV] == '0', name
+            assert env[mod.ENABLED_ENV] == lever, name
+        prod = yaml.safe_load(text)['tasks']['env']
+        assert prod[mod.REQUEST_TYPE_ENV]
 
     def test_the_schedule_is_business_hours_at_half_past(self):
         from zoneinfo import ZoneInfo

@@ -228,8 +228,10 @@ Steps 1 and 2 land before PR D so the first digest is not padded with SAM-side g
 ## PR D: arm production
 
 `helm/values.yaml` only: `STORAGE_QUOTA_TICKETS_ENABLED=1`, `JIRA_STORAGE_QUOTA_*`,
-`SAM_TASKS_STORAGE_FACILITIES=UNIV,WNA`. The first armed run files the backlog digest
-(about 28 UNIV/WNA items today: 3 mismatches, 25 missing quotas).
+`SAM_TASKS_STORAGE_FACILITIES=UNIV,WNA`. Files on RC "General help" (request type 31, where
+HSG took the Fall CHAP filesets as RC-41124), label `sam-storage-quota`. The first armed digest
+is 9 UNIV items (2026-12-01: 6 creates, 3 adjusts; HSG's 2026-11-30 work cleared the rest of
+the 28 first counted).
 
 ## PR E: visibility
 

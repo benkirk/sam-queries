@@ -767,9 +767,9 @@ tasks:
     #                                         the operators' unix group masks against the
     #                                         directory; writes only SAM's own mask and
     #                                         entry rows. UNIX_GROUP_MASK.md)
-    #           storage_quota_tickets        (hourly :30, 08:30-17:30 weekdays MT; SHADOW:
-    #                                         reads the lane's quota reports and reports
-    #                                         the HSG digest it would file. Files only with
+    #           storage_quota_tickets        (hourly :30, 08:30-17:30 weekdays MT; files
+    #                                         one HSG digest per resource a day from the
+    #                                         lane's quota reports. Armed by
     #                                         STORAGE_QUOTA_TICKETS_ENABLED below.
     #                                         STORAGE_QUOTA_DRIFT.md)
     # Disabled: account_queue_digest         (mails NUSD the open queue; Mon 08:00 MT.
@@ -822,7 +822,10 @@ tasks:
     SAM_TASKS_XRAS_NOTICES_SINCE: "2026-10-20T08:00"
     # storage_quota_tickets: "0" = shadow (detail shows the digest it would file), "1" files
     # one HSG digest per resource. Arming also needs JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID.
-    STORAGE_QUOTA_TICKETS_ENABLED: "0"
+    STORAGE_QUOTA_TICKETS_ENABLED: "1"
+    # RC desk "General help" (31), where HSG took the Fall CHAP filesets (RC-41124).
+    JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID: "31"
+    JIRA_STORAGE_QUOTA_LABELS: "sam-storage-quota"
     # The facilities it files for (comma-separated, empty = all); every facility is still
     # derived and counted in detail. CSL and lab allocations span project trees.
     SAM_TASKS_STORAGE_FACILITIES: "UNIV,WNA"

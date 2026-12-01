@@ -249,8 +249,10 @@ for key in TICKET_PROVIDER JIRA_WRITE_ENABLED XRAS_REQUEST_TICKETS_ENABLED \
 done
 assert_contains "$cron_code" 'value: "jira-servicedesk"' \
   "production's task pod files through the JSM API, never dry-run"
-[[ $(grep -A1 "name: STORAGE_QUOTA_TICKETS_ENABLED\$" <<<"$cron_code" | grep -c 'value: "0"') == 1 ]] || {
-  red "FAIL: storage_quota_tickets ships in shadow: STORAGE_QUOTA_TICKETS_ENABLED \"0\" once"; exit 1; }
+[[ $(grep -A1 "name: STORAGE_QUOTA_TICKETS_ENABLED\$" <<<"$cron_code" | grep -c 'value: "1"') == 1 ]] || {
+  red "FAIL: storage_quota_tickets is armed in production: STORAGE_QUOTA_TICKETS_ENABLED \"1\" once"; exit 1; }
+assert_contains "$cron_out" 'name: JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID' \
+  "storage_quota_tickets' request type reaches the task pod through tasks.env"
 
 assert_contains "$cron_out" 'name: SAM_TASKS_ACCOUNT_MAX' \
   "the account-queue digest's runaway guard"

@@ -2,7 +2,7 @@
 
 Production ships armed (API create, mail fallback); the CronJob never inherits
 the webapp's write levers, and production's tasks env grants them to the
-writers, xras_request_tickets and the shadowed storage_quota_tickets; samuel-dev ships
+writers, xras_request_tickets and storage_quota_tickets; samuel-dev ships
 mute, its writers on the dry-run provider. Flipping any of these is
 a deliberate edit here as well as in the values file.
 """
@@ -70,13 +70,17 @@ class TestTheCronJobWritesThroughOneTaskOnly:
                          if 'provider_from_environment' in p.read_text())
         assert writers == ['storage_quota_tickets.py', 'xras_request_tickets.py']
 
-    def test_storage_quota_tickets_ships_in_shadow(self):
-        """Prod's tasks.env already arms Jira writes; this lever alone keeps the digest unfiled."""
-        for name in ('values.yaml', 'values-dev.yaml'):
-            env = _values(name)['tasks']['env']
-            assert env['STORAGE_QUOTA_TICKETS_ENABLED'] == '0', name
-            assert 'storage_quota_tickets' not in env['SAM_TASKS_DISABLED'].split(','), name
-        assert 'JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID' not in _values()['tasks']['env']
+    def test_storage_quota_tickets_files_as_general_help_in_production(self):
+        """Prod's tasks.env already arms Jira writes; the lever alone returns it to shadow."""
+        env = _values()['tasks']['env']
+        assert (env['STORAGE_QUOTA_TICKETS_ENABLED'], env['JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID'],
+                env['JIRA_STORAGE_QUOTA_LABELS']) == ('1', '31', 'sam-storage-quota')
+        assert 'storage_quota_tickets' not in env['SAM_TASKS_DISABLED'].split(',')
+
+    def test_storage_quota_tickets_stays_in_shadow_on_dev(self):
+        env = _values('values-dev.yaml')['tasks']['env']
+        assert env['STORAGE_QUOTA_TICKETS_ENABLED'] == '0'
+        assert 'storage_quota_tickets' not in env['SAM_TASKS_DISABLED'].split(',')
 
     def test_the_ticket_task_files_on_the_allocations_type(self):
         """Smoked as RC-40559 (2026-10-15). The CronJob forwards no JIRA_<KIND>_* by
