@@ -15,7 +15,7 @@ each piece lands.
 - [x] PR C: the task, in shadow (`SAM_TASKS_STORAGE_FACILITIES=UNIV,WNA` ships here, so the
   shadow detail is what arming would file; PR D flips the lever and sets the request type)
 - [ ] PR D: arm production (needs the Jira destination from Ben)
-- [ ] PR E: `sam-admin storage drift`
+- [x] PR E: `sam-admin storage drift` (`--report FILE` reads one report without the status DB)
 
 ## Working agreements
 
