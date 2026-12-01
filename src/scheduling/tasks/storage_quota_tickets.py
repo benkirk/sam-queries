@@ -116,7 +116,11 @@ def digest_context(resource: str, report, items, prior: Dict[int, str], *,
 
 
 def _skipped(rd: dict) -> Optional[str]:
-    return 'stale report' if rd.get('stale') else 'filtered report' if rd.get('partial') else None
+    if rd.get('stale'):
+        return 'stale report'
+    if rd.get('partial'):
+        return 'filtered report'
+    return f"{rd['refused']} report" if rd.get('refused') else None
 
 
 def _summary(resource: str, n: int, handle: str) -> str:
@@ -167,10 +171,13 @@ def storage_quota_tickets(ctx) -> TaskResult:
             failures += is_armed     # in shadow, before the lane's first upload, detail only
             ctx.logger.warning('%s: no %s report within %d days', name, source, sd.STALE_DAYS)
             continue
-        if status.reason == 'filtered':
-            rd['partial'] = True
+        if status.reason is not None:            # filtered, or any reason the gate adds later
+            if status.reason == 'filtered':
+                rd['partial'] = True
+            else:
+                rd['refused'] = status.reason
             failures += is_armed
-            ctx.logger.warning('%s: the stored report is filtered; not used', name)
+            ctx.logger.warning('%s: the stored report is %s; not used', name, status.reason)
             continue
         pending = [r for r in drift.open_rows if r.status == 'pending']
         # Later runs add to the day's digest; once HSG closes it, new items wait for tomorrow's.

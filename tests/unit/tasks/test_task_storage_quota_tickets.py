@@ -489,6 +489,18 @@ class TestTheTask:
         assert result.detail['resources'][resource.resource_name]['partial'] is True
         assert provider.created == []
 
+    def test_a_reason_the_task_does_not_name_still_refuses(
+            self, session, status_session, resource, ctx, provider, monkeypatch):
+        """Review F3: the gate fails closed on any report_status reason, not a named list."""
+        a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))
+        _store(status_session, _report(resource, missing=[a]))
+        monkeypatch.setattr(sd, 'report_status',
+                            lambda body, today: sd.ReportStatus(snapshot_date='x', reason='unprobed'))
+        result = TASKS[NAME].fn(ctx())
+        assert result.partial_failures == 1
+        assert result.detail['resources'][resource.resource_name]['refused'] == 'unprobed'
+        assert 'unprobed report' in result.message and provider.created == []
+
     def test_armed_without_the_request_type_files_nothing(
             self, session, status_session, resource, ctx, provider, monkeypatch):
         provider.name = 'jira-servicedesk'
