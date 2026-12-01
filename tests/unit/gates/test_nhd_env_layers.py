@@ -175,7 +175,8 @@ class TestMergedCopyRemoved:
         except subprocess.TimeoutExpired:
             pytest.fail(f'{sig.name}: the lane was still running after 20 s')
         finally:
-            with contextlib.suppress(ProcessLookupError):
+            # ESRCH: nothing left. EPERM: macOS, when only an unreaped zombie is left.
+            with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(p.pid, signal.SIGKILL)       # the lane, or a `sleep` it orphaned
             _out, err = p.communicate()
         deadline = time.monotonic() + 5
