@@ -195,8 +195,8 @@ def test_wait_stats(hours, expected):
 def test_person_lookup_ignores_case(session):
     r, name = rid(), next_seq('rpwcase')
     post(session, h(0), 'failed', request_id=r, action_id=r,
-         errors_=[errors.pi_not_in_database(name.upper())])
-    make_user(session, username=name, creation_time=h(2))
+         errors_=[errors.pi_not_in_database(name)])
+    make_user(session, username=name.upper(), creation_time=h(2))
     assert one(session, r).cleared_at == h(2)
 
 

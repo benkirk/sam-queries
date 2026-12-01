@@ -1148,8 +1148,10 @@ class TestRepostWaitMode:
         assert payload['kind'] == 'xras_repost_wait'
         assert set(payload) >= {'since', 'until', 'overall', 'by_action_type', 'by_blocker',
                                 'linked_by', 'ticket', 'waiting', 'episodes'}
-        assert payload['since'] == '2031-06-01 00:00'
-        assert row.request_id in {e['request_id'] for e in payload['episodes']}
+        assert payload['since'] == '2031-06-01T00:00:00'
+        assert payload['until'] == '2031-07-01T00:00:00'
+        episode = next(e for e in payload['episodes'] if e['request_id'] == row.request_id)
+        assert episode['first_refused'] == '2031-06-02T09:00:00'
         assert {'blockers', 'blockers_cleared', 'blocker_a', 'sources'} <= set(
             payload['by_blocker']['other'])
 
@@ -1157,7 +1159,8 @@ class TestRepostWaitMode:
         self._refusal(cli_session)
         result = runner.invoke(cli, ['xras', '--repost-wait', *self.WINDOW, '--episodes'])
         assert result.exit_code == EXIT_SUCCESS, result.output
-        for heading in ('By action type', 'Each blocker on its own', 'Still waiting:',
+        for heading in ('2031-06-01 00:00 .. 2031-07-01 00:00', '2031-06-02 09:00',
+                        'By action type', 'Each blocker on its own', 'Still waiting:',
                         'Oldest waiting', 'Episodes'):
             assert heading in result.output
 
@@ -1170,7 +1173,7 @@ class TestRepostWaitMode:
     def test_last_sets_the_window(self, runner, cli_session):
         result = runner.invoke(cli, ['--format', 'json', 'xras', '--repost-wait',
                                      '--last', '7d', '--until', '2040-01-08'])
-        assert json.loads(result.stdout)['since'] == '2040-01-01 00:00'
+        assert json.loads(result.stdout)['since'] == '2040-01-01T00:00:00'
 
     @pytest.mark.parametrize('flag', [['--since', '2031-06-01'], ['--until', '2031-07-01'],
                                       ['--episodes']])

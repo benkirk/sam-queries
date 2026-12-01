@@ -258,8 +258,8 @@ def display_repost_wait(ctx, payload) -> None:
     """The waits overall, by action type and by blocker, then the still-waiting list."""
     from sam import fmt
 
-    ctx.console.print(f"XRAS re-post wait, first refusals {payload['since']} .. "
-                      f"{payload['until']} (hours: median (n))", style='bold')
+    ctx.console.print(f"XRAS re-post wait, first refusals {stamp(payload['since'], False)} .. "
+                      f"{stamp(payload['until'], False)} (hours: median (n))", style='bold')
     if not payload['overall']['episodes']:
         ctx.console.print('No refused posts in the window.', style='green')
         return
@@ -314,7 +314,7 @@ def _episode_table(ctx, title, episodes) -> None:
         total = fmt.amount(hrs['c']) if hrs['c'] is not None else \
             f"[yellow]{fmt.amount(hrs['age'])}[/yellow]"
         table.add_row(text(e['request_number']), text(e['action_type']),
-                      text(e['first_refused']), fmt.number(e['refusals']),
+                      stamp(e['first_refused'], False), fmt.number(e['refusals']),
                       ', '.join(b['kind'] for b in e['blockers']) or BLANK,
                       fmt.amount(hrs['a']), fmt.amount(hrs['b']), total,
                       text(e['ticket_key']))
