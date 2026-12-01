@@ -44,6 +44,7 @@ from .models import (
     JupyterHubStatus,
     LoginNodeStatus,
     QueueStatus,
+    QuotaReport,
     UserProjQueueStatus,
 )
 from .timeutil import utcnow_naive
@@ -95,6 +96,8 @@ SNAPSHOT_TABLES: list[tuple[type, str]] = [
     (DerechoStatus, 'derecho_status'),
     (CasperStatus, 'casper_status'),
     (JupyterHubStatus, 'jupyterhub_status'),
+    # quota_drift_item is not a snapshot: it is the record of what was filed.
+    (QuotaReport, 'quota_report'),
 ]
 
 

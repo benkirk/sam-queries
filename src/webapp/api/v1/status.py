@@ -8,6 +8,7 @@ POST endpoints (data ingestion, requires MANAGE_SYSTEM_STATUS permission):
     POST /api/v1/status/casper
     POST /api/v1/status/jupyterhub
     POST /api/v1/status/outage
+    POST /api/v1/status/quota-reconcile
 
 GET endpoints (status retrieval, public with login):
     GET /api/v1/status/derecho/latest
@@ -55,6 +56,8 @@ from system_status.schemas.status import (
     LoginUsersSchema, JupyterHubUserSchema,
 )
 from system_status.queries.last_seen import record_seen
+from system_status.queries.quota_reports import upsert_report
+from system_status.schemas.quota import QuotaReportUploadSchema
 
 bp = Blueprint('api_status', __name__)
 register_error_handlers(bp)
@@ -452,6 +455,37 @@ def report_outage():
     except Exception as e:
         db.session.rollback()
         return jsonify({'error': f'Database error: {str(e)}'}), 500
+
+
+@bp.route('/quota-reconcile', methods=['POST'])
+@csrf.exempt          # Basic-auth M2M upload, no cookies
+@api_key_required(permission=Permission.MANAGE_SYSTEM_STATUS)
+def ingest_quota_reconcile():
+    """POST /api/v1/status/quota-reconcile - store one lane ``quota_reconcile`` report."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'JSON object body required'}), 400
+    try:
+        header = QuotaReportUploadSchema().load(data)
+    except ValidationError as e:
+        return jsonify({'error': 'Validation failed', 'details': e.messages}), 400
+
+    try:
+        row, created = upsert_report(db.session, header, data)
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.exception('quota-reconcile upload failed')
+        return jsonify({'error': f'Database error: {e}'}), 500
+
+    return jsonify({
+        'success': True,
+        'quota_report_id': row.quota_report_id,
+        'resource': row.resource,
+        'source_key': row.source_key,
+        'report_date': row.report_date.isoformat(),
+        'created': created,
+    }), 201 if created else 200
 
 
 # ============================================================================

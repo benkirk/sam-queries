@@ -22,6 +22,7 @@ from system_status import (
     JupyterHubStatus,
     LoginNodeStatus,
     QueueStatus,
+    QuotaReport,
     ResourceReservation,
     SystemOutage,
     System,
@@ -270,6 +271,7 @@ class TestPolicySurface:
         expected = {
             CasperNodeTypeStatus, CasperStatus, DerechoStatus, FilesystemStatus,
             JupyterHubStatus, LoginNodeStatus, QueueStatus, UserProjQueueStatus,
+            QuotaReport,
         }
         assert {model for model, _name in SNAPSHOT_TABLES} == expected
 
@@ -298,6 +300,26 @@ class TestPolicySurface:
 
         assert counts['derecho_status'] == 7
         assert status_session.query(DerechoStatus).count() == 0
+
+    def test_quota_reports_are_pruned_and_drift_items_are_kept(self, status_session):
+        from datetime import date
+        from system_status.models import QuotaDriftItem
+        old = CUTOFF - timedelta(days=1)
+        for ts in (old, NOW):
+            status_session.add(QuotaReport(
+                resource='Campaign_Store', source_key='glade-json', timestamp=ts,
+                report_date=ts.date(), counts='{}', body='{}'))
+        status_session.add(QuotaDriftItem(
+            resource='Campaign_Store', account_id=1, projcode='UABC0001',
+            category='quota_mismatch', target_tib=5.0, status='filed',
+            first_seen=old, last_seen=old))
+        status_session.flush()
+
+        counts = cleanup_old_data(cutoff=CUTOFF, session=status_session)
+
+        assert counts['quota_report'] == 1
+        assert status_session.query(QuotaReport).one().report_date == date(2026, 8, 12)
+        assert status_session.query(QuotaDriftItem).count() == 1
 
     def test_per_table_override_shifts_only_that_table(self, status_session,
                                                        monkeypatch):
