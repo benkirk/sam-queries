@@ -14,6 +14,7 @@ from .gpfs import GpfsQuotaReader
 class LustreQuotaReader(GpfsQuotaReader):
     mount_root = '/lustre/desc1'
     mount_hosts = ['casper', 'derecho']
+    expired_prefix = None        # HSG has not said how Destor expires
 
     def read(self):
         return [replace(qe, fileset_name=posixpath.basename(qe.path.rstrip('/')))

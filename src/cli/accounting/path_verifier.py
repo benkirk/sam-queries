@@ -81,6 +81,58 @@ class PathVerifier:
             return {p: os.path.exists(p) for p in paths}
         return self._check_ssh(paths)
 
+    def list_prefixed(self, parents: list[str], prefix: str) -> dict[str, Optional[list[str]]]:
+        """``{parent: [sorted names of subdirectories starting with prefix]}``; ``None``
+        for a parent that could not be read, so "none found" and "could not look" differ."""
+        if not parents:
+            return {}
+        listable = [p for p in parents if not any(c in p for c in '\n\r\t')
+                    and len(p) <= _MAX_PATH_LEN]
+        out: dict[str, Optional[list[str]]] = dict.fromkeys(parents)
+        if self.mode == 'local':
+            for p in listable:
+                out[p] = self._list_local(p, prefix)
+        else:
+            out.update(self._list_ssh(listable, prefix))
+        return out
+
+    @staticmethod
+    def _list_local(parent: str, prefix: str) -> Optional[list[str]]:
+        try:
+            with os.scandir(parent) as entries:
+                return sorted(e.name for e in entries
+                              if e.name.startswith(prefix) and e.is_dir(follow_symlinks=False))
+        except OSError:
+            return None
+
+    def _list_ssh(self, parents: list[str], prefix: str) -> dict[str, Optional[list[str]]]:
+        """One remote loop: ``OK<TAB>parent<TAB>name...`` or ``ERR<TAB>parent`` per line."""
+        # `ls -A` fails on a root it cannot read, which a glob would silently skip.
+        script = (
+            f'pfx={shlex.quote(prefix)}; t="$(printf "\\t")"; '
+            'while IFS= read -r p || [ -n "$p" ]; do '
+            '  if [ -d "$p" ] && names=$(ls -A "$p" 2>/dev/null); then line="OK$t$p"; '
+            '    while IFS= read -r n; do case "$n" in "$pfx"*) '
+            '      [ -d "$p/$n" ] && [ ! -L "$p/$n" ] && line="$line$t$n";; esac; '
+            '    done <<< "$names"; printf "%s\\n" "$line"; '
+            '  else printf "ERR$t%s\\n" "$p"; fi; '
+            'done'
+        )
+        try:
+            result = subprocess.run(
+                ['ssh', '-o', 'BatchMode=yes', self.host, f'bash -c {shlex.quote(script)}'],
+                input='\n'.join(parents) + '\n', capture_output=True, text=True,
+                timeout=self.timeout, check=True)
+        except (subprocess.SubprocessError, OSError):
+            return {}
+        out: dict[str, Optional[list[str]]] = {}
+        for line in result.stdout.splitlines():
+            state, _, rest = line.partition('\t')
+            parent, *names = rest.split('\t')
+            if state == 'OK' and parent:
+                out[parent] = sorted(names)
+        return out
+
     @staticmethod
     def _sanity_check(paths: list[str]) -> None:
         for p in paths:

@@ -1365,7 +1365,9 @@ class TestReconcileJson:
             'matched': 1, 'quota_mismatch': 0, 'allocation_without_quota': 1,
             'quota_after_expiry': 0, 'quota_without_allocation': 0,
             'unlinked_directory': 1, 'no_project': 1, 'known_unowned': 0,
+            'hidden_while_active': 0,
         }
+        assert report['expiry_probe'] is None
         [m] = report['categories']['matched']
         assert m['projcode'] == funded.projcode
         assert m['sam_tib'] == pytest.approx(10.0)
@@ -1748,3 +1750,138 @@ class TestReportFieldsAndFilters:
         alloc = b.accounts[0].allocations[0]
         session.refresh(alloc)
         assert alloc.end_date is None or alloc.end_date > datetime.now()
+
+
+# The hidden-fileset probe (HSG's <fileset>/.expired-<date>/)
+
+def _hidden_tree(tmp_path):
+    """One hidden root, one plain root, one with only a decoy file; the root 'gone' is absent."""
+    for name in ('hidden', 'plain', 'decoy'):
+        (tmp_path / name).mkdir()
+    (tmp_path / 'hidden' / '.expired-2026-03-26').mkdir()
+    (tmp_path / 'hidden' / '.expired-2026-10-15').mkdir()
+    (tmp_path / 'hidden' / 'data').mkdir()
+    (tmp_path / 'decoy' / '.expired-notes').write_text('a file, not a hidden fileset')
+    return tmp_path
+
+
+class TestListPrefixed:
+
+    def test_local_has_three_answers(self, tmp_path):
+        root = _hidden_tree(tmp_path)
+        out = PathVerifier('local').list_prefixed(
+            [str(root / n) for n in ('hidden', 'plain', 'decoy', 'gone')], '.expired-')
+        assert out == {str(root / 'hidden'): ['.expired-2026-03-26', '.expired-2026-10-15'],
+                       str(root / 'plain'): [], str(root / 'decoy'): [],
+                       str(root / 'gone'): None}
+
+    def test_a_path_the_line_protocol_cannot_carry_is_unread(self):
+        assert PathVerifier('local').list_prefixed(['/a\tb'], '.expired-') == {'/a\tb': None}
+
+    def test_the_ssh_script_runs_the_same_answers(self, tmp_path):
+        """The remote loop, run by a local bash instead of over ssh."""
+        import shlex
+        root = _hidden_tree(tmp_path)
+        real = subprocess.run
+        parents = [str(root / n) for n in ('hidden', 'plain', 'decoy', 'gone')]
+        with patch('subprocess.run',
+                   side_effect=lambda cmd, **kw: real(['bash', '-c', shlex.split(cmd[-1])[2]], **kw)):
+            out = PathVerifier('ssh', host='casper').list_prefixed(parents, '.expired-')
+        assert out == PathVerifier('local').list_prefixed(parents, '.expired-')
+
+    def test_an_ssh_failure_reads_nothing(self):
+        def fail(cmd, **kw):
+            raise subprocess.CalledProcessError(255, cmd, stderr='no route')
+        with patch('subprocess.run', side_effect=fail):
+            assert PathVerifier('ssh', host='casper').list_prefixed(['/a'], '.x') == {'/a': None}
+
+    def test_readers_name_their_prefix(self):
+        assert GpfsQuotaReader.expired_prefix == '.expired-'
+        assert LustreQuotaReader.expired_prefix is None
+
+
+class TestTheExpiryProbe:
+    """--verify-paths probes every fileset root; additive fields only."""
+
+    def _run(self, session, tmp_path, monkeypatch, resource, filesets, *, verify=True):
+        entries = {fs: {'limit': str(_kib_for(2.0)), 'usage': str(_kib_for(1.0)), 'files': '3'}
+                   for fs in filesets}
+        quota_path = _write_quota_file(tmp_path, entries,
+                                       paths={fs: str(tmp_path / root) for fs, root in filesets.items()})
+        monkeypatch.setattr(qr_mod.GpfsQuotaReader, 'mount_root', str(tmp_path))
+        monkeypatch.setattr('os.path.ismount', lambda p: p == str(tmp_path))
+        rc, [report] = _json_reconcile(session, resource, quota_path, monkeypatch,
+                                       verify_paths=verify, verify_host=None)
+        assert rc == 0
+        return report
+
+    def _expired(self, session, resource, days=200):
+        project = make_project(session)
+        ended = datetime.now() - timedelta(days=days)
+        make_allocation(session, account=make_account(session, project=project, resource=resource),
+                        amount=2.0, start_date=ended - timedelta(days=365), end_date=ended)
+        return project
+
+    def test_expired_filesets_say_hidden_plain_or_unread(self, session, tmp_path, monkeypatch):
+        resource = _isolated_disk_resource(session, monkeypatch)
+        _hidden_tree(tmp_path)
+        hid, plain, gone = (self._expired(session, resource) for _ in range(3))
+        report = self._run(session, tmp_path, monkeypatch, resource, {
+            hid.projcode.lower(): 'hidden', plain.projcode.lower(): 'plain',
+            gone.projcode.lower(): 'gone'})
+        dirs = {i['projcode']: i['expired_dirs'] for i in report['categories']['quota_after_expiry']}
+        assert dirs == {hid.projcode: ['.expired-2026-03-26', '.expired-2026-10-15'],
+                        plain.projcode: [], gone.projcode: None}
+        assert report['expiry_probe'] == {'prefix': '.expired-', 'probed': 3, 'unreadable': 1}
+        assert report['counts']['hidden_while_active'] == 0
+
+    def test_an_active_projects_hidden_fileset_is_its_own_item(self, session, tmp_path,
+                                                               monkeypatch):
+        resource = _isolated_disk_resource(session, monkeypatch)
+        _hidden_tree(tmp_path)
+        own = make_project(session)
+        own_alloc = make_allocation(session, account=make_account(
+            session, project=own, resource=resource), amount=2.0)
+        parent = make_project(session)
+        child = make_project(session, parent=parent)
+        parent_alloc = make_allocation(session, account=make_account(
+            session, project=parent, resource=resource), amount=2.0)
+        live = make_project(session)
+        make_allocation(session, account=make_account(session, project=live, resource=resource),
+                        amount=2.0)
+        (tmp_path / 'child').mkdir()
+        (tmp_path / 'child' / '.expired-2026-10-15').mkdir()
+        report = self._run(session, tmp_path, monkeypatch, resource, {
+            own.projcode.lower(): 'hidden', child.projcode.lower(): 'child',
+            live.projcode.lower(): 'plain'})
+        items = {i['projcode']: i for i in report['categories']['hidden_while_active']}
+        assert set(items) == {own.projcode, child.projcode}
+        assert (items[own.projcode]['allocation_id'], items[own.projcode]['allocation_projcode']) == (
+            own_alloc.allocation_id, own.projcode)
+        assert (items[child.projcode]['allocation_id'], items[child.projcode]['account_id'],
+                items[child.projcode]['allocation_projcode']) == (
+            parent_alloc.allocation_id, parent_alloc.account_id, parent.projcode)
+        assert items[child.projcode]['expired_dirs'] == ['.expired-2026-10-15']
+        # The fileset still counts where it did: the probe adds, never moves.
+        matched = {i['projcode'] for i in report['categories']['matched']}
+        assert {own.projcode, parent.projcode, live.projcode} <= matched
+
+    def test_no_verifier_no_probe(self, session, tmp_path, monkeypatch):
+        resource = _isolated_disk_resource(session, monkeypatch)
+        _hidden_tree(tmp_path)
+        hid = self._expired(session, resource)
+        report = self._run(session, tmp_path, monkeypatch, resource,
+                           {hid.projcode.lower(): 'hidden'}, verify=False)
+        assert report['expiry_probe'] is None
+        [item] = report['categories']['quota_after_expiry']
+        assert 'expired_dirs' not in item
+
+    def test_a_probe_error_never_fails_the_report(self, session, tmp_path, monkeypatch):
+        resource = _isolated_disk_resource(session, monkeypatch)
+        hid = self._expired(session, resource)
+        monkeypatch.setattr(PathVerifier, 'list_prefixed',
+                            lambda self, parents, prefix: 1 / 0)
+        report = self._run(session, tmp_path, monkeypatch, resource,
+                           {hid.projcode.lower(): 'hidden'})
+        assert report['expiry_probe']['unreadable'] == 1
+        assert report['categories']['quota_after_expiry'][0]['expired_dirs'] is None

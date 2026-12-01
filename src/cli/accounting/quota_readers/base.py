@@ -40,11 +40,14 @@ class QuotaReader(ABC):
         — used by the reconcile command to probe for local FS access.
       * ``mount_hosts``: ordered list of known hosts with the mount —
         used to auto-detect an SSH target when the local host lacks it.
+      * ``expired_prefix``: the name prefix of the directory the storage team
+        hides an expired fileset's data in; ``None`` when unknown (no probe).
     """
 
     snapshot_date: Optional[datetime] = None
     mount_root: Optional[str] = None
     mount_hosts: list[str] = []
+    expired_prefix: Optional[str] = None
 
     def __init__(self, path: str):
         self.path = path
