@@ -103,13 +103,17 @@ class ResourcePlan:
 
 
 def plan_resource(items, open_rows, *, closed_tickets, matched_projcodes,
-                  scope: frozenset) -> ResourcePlan:
-    """Reconcile filed rows against this run's derivation and pick the new digest."""
+                  scope: frozenset, pending=()) -> ResourcePlan:
+    """Reconcile filed rows against this run's derivation and pick the new digest.
+
+    ``pending`` accounts are mid-filing (a crash between create and stamp): never planned
+    again; the write phase links them by handle or drops them for the next run.
+    """
     from sam.queries.storage_drift import TICKETED
     plan = ResourcePlan()
     drifting = {i.account_id: i for i in items
                 if i.category in TICKETED and i.account_id is not None}
-    covered = set()
+    covered = set(pending)
     for row in open_rows:
         cur = drifting.get(row.account_id)
         if cur is None:
@@ -227,7 +231,8 @@ def storage_quota_tickets(ctx) -> TaskResult:
         closed = {t.ticket_key for t in links.get(res.resource_id, ()) if not t.is_active}
         matched = {m['projcode'] for m in body.get('categories', {}).get('matched', ())}
         plan = plan_resource(items, [r for r in open_rows if r.status == 'filed'],
-                             closed_tickets=closed, matched_projcodes=matched, scope=scope)
+                             closed_tickets=closed, matched_projcodes=matched, scope=scope,
+                             pending={r.account_id for r in open_rows if r.status == 'pending'})
         # Later runs add to the day's digest; once HSG closes it, new items wait for tomorrow's.
         day_key = day_ticket(ctx.sam_session, res.resource_id, today)
         rd['day_ticket'] = day_key

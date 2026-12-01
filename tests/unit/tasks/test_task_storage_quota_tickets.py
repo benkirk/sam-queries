@@ -345,6 +345,29 @@ class TestTheTask:
         [row] = _rows(status_session)
         assert (row.account_id, row.resolution) == (a.account_id, 'ticket_closed')
 
+    def test_a_crash_after_filing_never_files_again(
+            self, session, status_session, resource, ctx, provider, monkeypatch):
+        """F1: the pending row is recovered by its handle; its item is not planned again."""
+        from sam.integration.tickets import filing
+        real = filing.file_once
+
+        def file_then_die(*a, **kw):
+            real(*a, **kw)
+            raise RuntimeError('killed after the create')
+        a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))
+        _store(status_session, _report(resource, missing=[a]))
+        monkeypatch.setattr(filing, 'file_once', file_then_die)
+        with pytest.raises(RuntimeError):
+            TASKS[NAME].fn(ctx())
+        monkeypatch.setattr(filing, 'file_once', real)
+        assert [r.status for r in _rows(status_session)] == ['pending']
+
+        for later in (timedelta(hours=1), timedelta(days=1)):
+            TASKS[NAME].fn(ctx(when=OCC + later))
+        assert len(provider.created) == 1
+        assert [(r.status, r.ticket_key) for r in _rows(status_session)] == [('filed', 'FAKE-1')]
+        assert not any('more project' in t for _, t, _ in provider.comments)
+
     def test_a_stale_report_fails_that_resource(self, session, status_session, resource, ctx,
                                                 provider):
         a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))
