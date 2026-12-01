@@ -5,7 +5,8 @@ is the caller's lever. Each mismatch or missing-quota item is re-checked against
 SAM (allocation still active, amount unchanged since the report) and dated by when the
 account's amount took its current value. States follow the rules table in
 ``docs/plans/STORAGE_QUOTA_DRIFT.md``: ``ticket``, ``review``, ``in_grace``,
-``past_grace``, and ``changed`` for an item SAM moved since the report.
+``past_grace``, and ``changed`` for an item SAM moved since the report. Also the report
+gate, the ticket plan and ``load_resource``, the one read the task, CLI and API share.
 """
 
 from __future__ import annotations
