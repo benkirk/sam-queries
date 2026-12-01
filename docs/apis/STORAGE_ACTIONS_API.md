@@ -67,7 +67,7 @@ One action shape serves all five; a field an action does not use is `null`.
 | `adjust` | The quota differs from SAM's amount, changed in the last 90 days | `current_tib`, `target_tib`, `filesets` |
 | `split` | One allocation covers several projects' filesets: set the total, split as the project directs | `current_tib` (sum), `target_tib` (total), `filesets` |
 | `expire` | More than 90 days past the allocation's end, and the probe found no `.expired-*` directory | `current_tib`, `usage_tib`, `files`, `days_since_end` |
-| `restore` | An active project's fileset still holds a `.expired-<date>/` directory: its users cannot reach that data | `target_tib`, `hidden_on`, `expired_dirs` |
+| `restore` | An active project's fileset still holds a `.expired-<date>/` directory: its users cannot reach that data | `hidden_on`, `expired_dirs`, `current_tib`; `allocation_end` and `lead` are the covering allocation's (its own or an ancestor's) |
 
 `create`, `adjust` and `split` are listed whether or not they are on a ticket;
 `ticket` is the open digest ticket's key, `prior_ticket` the ticket an earlier

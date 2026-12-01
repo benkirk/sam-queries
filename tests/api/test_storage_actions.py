@@ -172,8 +172,7 @@ class TestTheActions:
             'allocation_projcode': projcode}])
         r = _one(auth_client.get(URL, query_string={'resource': RES, 'facility': 'all'}))
         [a] = r['actions']
-        assert (a['action'], a['projcode'], a['target_tib']) == (
-            'restore', projcode, round(float(alloc.amount), 2))
+        assert (a['action'], a['projcode'], a['target_tib']) == ('restore', projcode, None)
         assert (a['hidden_on'], a['expired_dirs']) == ('2026-03-26', ['.expired-2026-03-26'])
         assert r['counts']['restore'] == 1
 

@@ -455,7 +455,8 @@ def _action_row(i: DriftItem, plan: ResourcePlan) -> dict:
     key = plan.tickets.get(i.account_id) if ticketed else None
     return {
         'action': i.action, 'projcode': i.projcode, 'facility': i.facility, 'lead': i.lead,
-        'target_tib': _tib(i.target_tib) if i.action != 'expire' else None,
+        # A restore moves data, it asks for no quota; an ancestor's amount would misread.
+        'target_tib': _tib(i.target_tib) if i.action in _TICKETED_ACTIONS else None,
         'current_tib': _tib(i.quota_tib), 'usage_tib': _tib(i.usage_tib), 'files': i.files,
         'filesets': [{'path': f['path'], 'projcode': f['projcode'],
                       'limit_tib': _tib(f['limit_tib'])} for f in i.filesets],
