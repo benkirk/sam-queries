@@ -111,6 +111,8 @@ DEFAULT_GRANTS = (
     # heuv key until it has its own.
     GrantDef('apikey', 'heuv', permission=P.POST_XRAS_NOTES),
     GrantDef('apikey', 'heuv', permission=P.VIEW_XRAS_AWARD_AUDIT),
+    # HSG's key polls the storage actions.
+    GrantDef('apikey', 'dasg', permission=P.VIEW_STORAGE_ACTIONS),
 )
 
 #: Permissions no default role grants. A new Permission goes into a role above

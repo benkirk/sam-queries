@@ -679,6 +679,8 @@ def display_quota_reconcile_summary(
     t.add_row("Quota, allocation expired", f"[yellow]{counts['quota_after_expiry']}[/yellow]")
     t.add_row("Quota, never allocated", f"[yellow]{counts['quota_without_allocation']}[/yellow]")
     t.add_row("Directory not linked in SAM", str(counts['unlinked_directory']))
+    if counts.get('hidden_while_active'):
+        t.add_row("Hidden, allocation active", f"[red]{counts['hidden_while_active']}[/red]")
     t.add_row("Unmapped quota entries", str(counts['no_project']))
     t.add_row("Known unowned", str(counts['known_unowned']))
     if will_apply_updates:

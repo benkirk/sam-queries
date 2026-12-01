@@ -10,7 +10,7 @@ from cli.core.output import print_table
 from sam import fmt
 from sam.queries.storage_drift import STALE_DAYS
 
-_ORDER = ('ticket', 'changed', 'review', 'in_grace', 'past_grace')
+_ORDER = ('ticket', 'hidden_active', 'changed', 'review', 'in_grace', 'past_grace', 'hidden')
 
 
 def _day(iso) -> str:
@@ -54,6 +54,9 @@ def display_drift(ctx: Context, data: dict) -> None:
                                               else 99, i['facility'] or '', i['projcode'])):
             since = (_day(i['held_since']) if i['held_since'] else
                      f"ended {_day(i['last_end_date'])}" if i['last_end_date'] else '—')
+            if i.get('hidden_on'):
+                hid = f"hidden {_day(i['hidden_on'])}"
+                since = hid if since == '—' else f'{since}, {hid}'
             table.add_row(i['projcode'], i['facility'] or '—', i['state'], i['category'],
                           i['shape'] or '—', fmt.amount(i['target_tib']), fmt.amount(i['quota_tib']),
                           since,

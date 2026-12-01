@@ -276,9 +276,9 @@ class QuotaReconcileMixin:
         # A quota whose owner has no active allocation on itself or an ancestor
         # is in no subtree above. Report it, split by whether the project ever
         # had one here: retention lags removal, so expired filesets linger.
-        covered = set(by_projcode) | {
-            p.projcode for p in (
-                self.session.query(Project)
+        inheriting = {
+            p.projcode: a for p, a in (
+                self.session.query(Project, Allocation)
                 .join(Account, Account.project_id == Project.project_id)
                 .join(Allocation, Allocation.account_id == Account.account_id)
                 .filter(Account.resource_id == resource.resource_id)
@@ -292,6 +292,15 @@ class QuotaReconcileMixin:
             p = projects_by_code[pc]
             if p.tree_root is not None:
                 allocated_by_root.setdefault(p.tree_root, []).append(p)
+
+        def _covering(proj):
+            """``proj``'s covering active allocation: its own, shared, or nearest ancestor's."""
+            if proj.projcode in by_projcode:
+                return by_projcode[proj.projcode][1]
+            if proj.projcode in inheriting:
+                return inheriting[proj.projcode]
+            above = [a for a in allocated_by_root.get(proj.tree_root, ()) if a.is_ancestor_of(proj)]
+            return by_projcode[max(above, key=lambda a: a.tree_left).projcode][1] if above else None
         last_end = dict(
             self.session.query(Account.project_id, func.max(Allocation.end_date))
             .join(Allocation, Allocation.account_id == Account.account_id)
@@ -304,9 +313,7 @@ class QuotaReconcileMixin:
         never_allocated: list[dict] = []
         for projcode, entries in own_quota.items():
             proj = projects_by_code[projcode]
-            if projcode in covered or any(
-                a.is_ancestor_of(proj) for a in allocated_by_root.get(proj.tree_root, ())
-            ):
+            if _covering(proj) is not None:
                 continue
             ended = last_end.get(proj.project_id)
             for qe in entries:
@@ -388,6 +395,36 @@ class QuotaReconcileMixin:
                 return EXIT_ERROR
             for i in items:
                 i['exists'] = path_exists.get(i['path'], False)
+
+        # ---- 6d. Hidden filesets: a probe of every fileset root -----------------
+        # HSG hides an expired fileset's data in <root>/.expired-<date>/. Every root is
+        # looked at, since a renewed project's hidden data shows only on an active one.
+        # None = could not look, never "not hidden"; a probe error never fails the report.
+        report['expiry_probe'] = None
+        hidden_active: list[dict] = []
+        if verifier is not None and reader.expired_prefix:
+            roots = sorted({qe.path for qe in quota_entries if qe.path})
+            try:
+                found = verifier.list_prefixed(roots, reader.expired_prefix)
+            except Exception:  # noqa: BLE001
+                found = dict.fromkeys(roots)
+            report['expiry_probe'] = {'prefix': reader.expired_prefix, 'probed': len(roots),
+                                      'unreadable': sum(v is None for v in found.values())}
+            for item in after_expiry:
+                item['expired_dirs'] = found.get(item['path'])
+            for projcode, entries in own_quota.items():
+                alloc = _covering(projects_by_code[projcode])
+                for qe in entries if alloc is not None else ():
+                    if found.get(qe.path):
+                        hidden_active.append({
+                            **_fileset_item(qe, projcode), 'expired_dirs': found[qe.path],
+                            'facility': _facility(projcode), 'allocation_id': alloc.allocation_id,
+                            'account_id': alloc.account_id,
+                            'allocation_projcode': alloc.account.project.projcode})
+            hidden_active = sorted((i for i in hidden_active if _keep(i)),
+                                   key=lambda i: (i['projcode'], i['path']))
+        report['categories']['hidden_while_active'] = hidden_active
+        report['counts'] = {k: len(v) for k, v in report['categories'].items()}
 
         # ---- 7. Report (always) -----------------------------------------------
         if json_mode:

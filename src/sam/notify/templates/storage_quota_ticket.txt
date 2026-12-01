@@ -1,6 +1,6 @@
-{% set create = items|selectattr('category', 'equalto', 'allocation_without_quota')|list -%}
-{% set adjust = items|rejectattr('category', 'equalto', 'allocation_without_quota')|rejectattr('shape', 'equalto', 'subtree')|list -%}
-{% set split = items|selectattr('shape', 'equalto', 'subtree')|list -%}
+{% set create = items|selectattr('action', 'equalto', 'create')|list -%}
+{% set adjust = items|selectattr('action', 'equalto', 'adjust')|list -%}
+{% set split = items|selectattr('action', 'equalto', 'split')|list -%}
 {% if addendum %}{noformat}
 SAM found {{ items|length }} more {{ resource }} quota change{{ 's' if items|length != 1 else '' }} since this ticket opened.{% else %}SAM's {{ resource }} allocations need {{ items|length }} quota change{{ 's' if items|length != 1 else '' }}.{% endif %}
 Each SAM amount changed in the last 90 days; please set each quota to SAM's amount.

@@ -71,6 +71,7 @@ webapp:
     TICKET_PROVIDER: ""                   # dev files no API ticket
     XRAS_REQUEST_TICKETS_ENABLED: "1"     # the 422's ticket line, beside the task's dry-run filing
     SAM_TASKS_XRAS_TICKETS_SINCE: ""      # no floor on dev, as in its tasks.env
+    SAM_TASKS_STORAGE_FACILITIES: "UNIV,WNA"  # the storage actions API's default, as in tasks.env
     NOTIFY_XRAS_REQUESTS_URL: "https://samuel-dev.k8s.ucar.edu/allocations/xras?view=remediations"
     JIRA_ENABLED: "0"
     JIRA_WRITE_ENABLED: "0"

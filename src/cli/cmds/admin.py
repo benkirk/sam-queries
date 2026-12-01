@@ -32,6 +32,7 @@ from cli.group_masks.commands import MasksCommand
 from cli.storage.commands import StorageDriftCommand
 from cli.tasks.commands import TasksCommand
 from cli.xras.commands import XrasCommand
+from sam.queries.storage_drift import STATES, TRUSTED_SOURCES
 from sam.queries.xras_actions import XRAS_ACTION_STATUSES
 
 # Default base URL for the running webapp.
@@ -933,14 +934,15 @@ def storage():
 
 
 @storage.command('drift')
-@click.option('--resource', type=click.Choice(['Campaign_Store', 'Destor']),
-              help='One resource instead of both')
+@click.option('--resource', type=click.Choice(sorted(TRUSTED_SOURCES)),
+              help='One resource instead of every one')
 @click.option('--facility', 'facilities', multiple=True, metavar='FACILITY',
               help='Only this facility (repeatable)')
 @click.option('--state', 'states', multiple=True,
-              type=click.Choice(['ticket', 'review', 'changed', 'in_grace', 'past_grace']),
+              type=click.Choice(STATES),
               help='Only this state (repeatable): ticket = amount changed within 90 days, '
-                   'review = older, changed = SAM moved since the report')
+                   'review = older, changed = SAM moved since the report, hidden = HSG '
+                   'hid an expired fileset, hidden_active = hidden while an allocation is active')
 @click.option('--report', 'report_path', type=click.Path(exists=True, dir_okay=False),
               help='Read one quota_reconcile report file instead of the status DB')
 @verbose_option('List quotas past allocation end too')

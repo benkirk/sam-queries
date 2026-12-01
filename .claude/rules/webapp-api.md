@@ -48,7 +48,7 @@ Form-validation schemas are a separate concern — see §9 in `webapp-ui.md`; th
 ## API Endpoints (webapp `api/v1/`)
 
 Registered blueprints: `projects`, `users`, `charges`, `allocations`, `status`,
-`health`, `admin`, plus the **legacy-compat** set below, `api/ldapsync/` at `/api/protected/admin` (`sam-ldap-syncd`'s contract; `docs/apis/SYSTEMS_INTEGRATION_APIs.md` § 8) and `api/heuv/` at `/api/protected/heuv/v1` (`docs/apis/HEUV_API.md`).
+`health`, `admin`, `storage`, plus the **legacy-compat** set below, `api/ldapsync/` at `/api/protected/admin` (`sam-ldap-syncd`'s contract; `docs/apis/SYSTEMS_INTEGRATION_APIs.md` § 8) and `api/heuv/` at `/api/protected/heuv/v1` (`docs/apis/HEUV_API.md`).
 
 Key endpoints (all JSON):
 - `GET /api/v1/users/`, `/users/<username>`, `/users/<username>/projects`. Every GET here takes a
@@ -62,6 +62,9 @@ Key endpoints (all JSON):
   `PUT .../admin`
 - Charge-summary ingest: `POST /api/v1/charge-summaries/{comp,disk,archive}`
 - Recommender notes on XRAS requests: `POST /api/v1/xras/notes` (key only, `POST_XRAS_NOTES`)
+- Storage quota actions for HSG: `GET /api/v1/storage/actions` (key or session,
+  `VIEW_STORAGE_ACTIONS`; `docs/apis/STORAGE_ACTIONS_API.md`); gate on `status.reason is None`,
+  since `storage_drift.load_resource` still plans a refused report
 
 **Legacy-compat blueprints — DO NOT REFACTOR**: `directory_access.py`,
 `project_access.py`, `fstree_access.py`, `queue.py`, `wallclock_exemption.py`

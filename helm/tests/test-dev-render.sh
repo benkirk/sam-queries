@@ -127,6 +127,7 @@ check_dev() {
   [[ -z "$(env_value "$cron" SAM_TASKS_XRAS_TICKETS_SINCE)" ]] || { red "FAIL: dev tasks carry no ticket floor"; return 1; }
   [[ -z "$(env_value "$deploy" SAM_TASKS_XRAS_TICKETS_SINCE)" ]] || { red "FAIL: dev's 422 reads no ticket floor"; return 1; }
   same_on_both "$deploy" "$cron" XRAS_REQUEST_TICKETS_ENABLED "1"
+  same_on_both "$deploy" "$cron" SAM_TASKS_STORAGE_FACILITIES ""
   assert_not_contains "$whole" "name: JIRA_TOKEN" "dev must not hold the Jira token"
   assert_not_contains "$whole" "jira-credentials" "dev must not sync the Jira token from OpenBao"
 
@@ -298,6 +299,9 @@ prod_deploy=$(render prod -s templates/deployment.yaml)
 notices_floor=$(env_value "$prod_deploy" SAM_TASKS_XRAS_NOTICES_SINCE)
 [[ -n "$notices_floor" && "$notices_floor" == "$(env_value "$prod_cron" SAM_TASKS_XRAS_NOTICES_SINCE)" ]] || {
   red "FAIL: the New's notice and xras_notices must read one cutover floor (SAM_TASKS_XRAS_NOTICES_SINCE)"; exit 1; }
+storage_fac=$(env_value "$prod_deploy" SAM_TASKS_STORAGE_FACILITIES)
+[[ -n "$storage_fac" && "$storage_fac" == "$(env_value "$prod_cron" SAM_TASKS_STORAGE_FACILITIES)" ]] || {
+  red "FAIL: the storage actions API and the ticket task must read one facility lever"; exit 1; }
 prod_floor=$(env_value "$prod_deploy" SAM_TASKS_XRAS_TICKETS_SINCE)
 [[ -n "$prod_floor" && "$prod_floor" == "$(env_value "$prod_cron" SAM_TASKS_XRAS_TICKETS_SINCE)" ]] || {
   red "FAIL: the 422 and the task must read one floor (SAM_TASKS_XRAS_TICKETS_SINCE in both envs)"; exit 1; }

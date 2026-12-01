@@ -17,25 +17,27 @@ class StorageDriftCommand(BaseCommand):
         from sam.queries import storage_drift as sd
         facilities = {f.upper() for f in facilities}
         states = set(states)
+        now = datetime.now()
         try:
             if report_path:
                 with open(report_path) as fh:
                     body = json.load(fh)
-                sources = [(body.get('resource'), body.get('source_key') or report_path, body, {})]
+                if resource and body.get('resource') != resource:
+                    raise ValueError(f"the report is for {body.get('resource')}, not {resource}")
+                drifts = [sd.drift_from_body(self.session, body, now=now,
+                                             source=body.get('source_key') or report_path)]
             else:
-                sources = self._stored(sd.TRUSTED_SOURCES, resource)
+                drifts = self._stored(now, resource)
             out = []
-            for name, source, body, tickets in sources:
-                if resource and name != resource:
+            for d in drifts:
+                if d.body is None:
+                    out.append({'resource': d.resource, 'source': d.source, 'missing': True})
                     continue
-                if body is None:
-                    out.append({'resource': name, 'source': source, 'missing': True})
-                    continue
-                items = [i for i in sd.derive(self.session, body, now=datetime.now())
+                items = [i for i in d.items
                          if (not facilities or (i.facility or '').upper() in facilities)
                          and (not states or i.state in states)]
-                out.append(builders.resource_entry(name, source, body, items, tickets,
-                                                   today=datetime.now().date()))
+                out.append(builders.resource_entry(d.resource, d.source, d.status, items,
+                                                   d.plan.tickets))
         except (OSError, ValueError) as exc:
             self.ctx.stderr_console.print(f'Error: {exc}', style='bold red')
             return EXIT_ERROR
@@ -44,21 +46,12 @@ class StorageDriftCommand(BaseCommand):
         return self.emit(builders.build_drift(out, facilities=facilities, states=states),
                          display.display_drift)
 
-    def _stored(self, trusted: dict, only: Optional[str]):
-        """(resource, source, body or None, {account_id: open ticket key}) per trusted source."""
+    def _stored(self, now: datetime, only: Optional[str]):
+        """One :class:`~sam.queries.storage_drift.ResourceDrift` per trusted source."""
         from sqlalchemy.orm import Session
 
-        from system_status.models.quota import QuotaDriftItem
-        from system_status.queries.quota_reports import latest_report, report_body
+        from sam.queries.storage_drift import load_all
         from system_status.session import create_status_engine
         engine, _ = create_status_engine()
         with Session(engine) as s:
-            out = []
-            for name, source in trusted.items():
-                if only and name != only:
-                    continue
-                row = latest_report(s, name, source)
-                tickets = {r.account_id: r.ticket_key for r in s.query(QuotaDriftItem).filter(
-                    QuotaDriftItem.resource == name, QuotaDriftItem.status == 'filed')}
-                out.append((name, source, report_body(row) if row else None, tickets))
-            return out
+            return load_all(self.session, s, now=now, only=only)

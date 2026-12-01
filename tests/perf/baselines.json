@@ -308,5 +308,9 @@
     "xras_remediations_card_route": {
         "queries": 20,
         "notes": "measured 16 (2026-11-10, benkirk, MySQL) at both 5 and 25 swept rows, every row owing a push: the signed-in user, the mnemonic and contract strips, the action log, the remediation trail, the tickets, one xras_request_note IN query for the recommender markers, and one xras_action_log IN query for the pushes the log has landed (with_landed_pushes). Flat in rows"
+    },
+    "storage_drift_derive": {
+        "queries": 9,
+        "notes": "measured 6 (2026-12-01, MySQL) at both 5 and 40 items, cold; flat in items. The task's shadow run over the 2026-11-30 prod reports went from 449 SAM statements to 19: account, project, lead and the facility chain loaded lazily per item, and one earlier-allocations look-back per item"
     }
 }

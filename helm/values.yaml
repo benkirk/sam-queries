@@ -460,6 +460,9 @@ webapp:
     # (pinned equal by helm/tests/test-dev-render.sh).
     XRAS_REQUEST_TICKETS_ENABLED: "1"
     SAM_TASKS_XRAS_TICKETS_SINCE: "2026-10-19"
+    # GET /api/v1/storage/actions' default facility filter. MUST equal tasks.env's, so a bare
+    # call returns what the storage digest covers (pinned by helm/tests/test-dev-render.sh).
+    SAM_TASKS_STORAGE_FACILITIES: "UNIV,WNA"
     # Help-desk tickets (sam/integration/tickets, docs/plans/implemented/TICKET_PROVIDER.md).
     # Three fail-closed levers:
     #   JIRA_ENABLED        reads: the hourly learn/status pass and the card.
