@@ -283,6 +283,18 @@ class TestHiddenFilesets:
         assert (by['UPLN0001'].usage_tib, by['UPLN0001'].files) == (1.0, 12)
         assert by['UHID0001'].as_dict()['hidden_on'] == '2026-10-15'
 
+    def test_a_project_renewed_since_the_report_is_neither_expire_nor_hidden(
+            self, session, resource):
+        """Review F1: the expiry lists re-check live SAM, as the ticket and restore items do."""
+        plain = _missing_quota(session, resource).account.project.projcode
+        hid = _missing_quota(session, resource).account.project.projcode
+        report = {'resource': resource.resource_name, 'categories': {'quota_after_expiry': [
+            _expiry(plain, 200, []), _expiry(hid, 200, ['.expired-2026-10-15']),
+            _expiry('UGONE001', 200, [])]}}
+        by = {i.projcode: i for i in sd.derive(session, report, now=NOW)}
+        assert {p: (i.state, i.action) for p, i in by.items()} == {
+            plain: ('changed', None), hid: ('changed', None), 'UGONE001': ('past_grace', 'expire')}
+
     def test_an_active_projects_hidden_fileset_is_restore(self, session, resource):
         alloc = _missing_quota(session, resource, amount=10)
         [item] = sd.derive(session, {'resource': 'R', 'categories': {

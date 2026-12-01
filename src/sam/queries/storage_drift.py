@@ -245,13 +245,17 @@ def derive(session: Session, report: dict, *, now: Optional[datetime] = None) ->
         recent = item.held_since is not None and now - item.held_since <= timedelta(days=RECENT_DAYS)
         item.state = 'ticket' if recent else 'review'
 
-    for raw in cats.get('quota_after_expiry', ()):
+    expired = cats.get('quota_after_expiry', ())
+    # Re-checked live: a project renewed since the report is changed, never expire or hidden.
+    # Own account only; a new ancestor allocation shows in the next hourly report.
+    renewed = _renewed(session, resource, {raw['projcode'] for raw in expired})
+    for raw in expired:
         ended = raw.get('last_end_date')
         ended = datetime.fromisoformat(ended) if isinstance(ended, str) else ended
         days = (now.date() - ended.date()).days if ended else None
         item = _fileset_drift(resource, 'quota_after_expiry', raw)
         item.last_end_date, item.days_since_end = ended, days
-        item.state = ('hidden' if item.hidden else
+        item.state = ('changed' if item.projcode in renewed else 'hidden' if item.hidden else
                       'in_grace' if days is not None and days <= ACCESS_GRACE_PERIOD else 'past_grace')
         items.append(item)
 
@@ -269,6 +273,22 @@ def derive(session: Session, report: dict, *, now: Optional[datetime] = None) ->
         if alloc.is_active:
             item.state = 'hidden_active'
     return items
+
+
+def _renewed(session: Session, resource: str, projcodes: set) -> set:
+    """The ``projcodes`` holding an active allocation on ``resource`` now; one query."""
+    from sam.accounting.accounts import Account
+    from sam.accounting.allocations import Allocation
+    from sam.projects.projects import Project
+    from sam.resources.resources import Resource
+    if not projcodes:
+        return set()
+    return {pc for (pc,) in session.query(Project.projcode).distinct()
+            .join(Account, Account.project_id == Project.project_id)
+            .join(Resource, Resource.resource_id == Account.resource_id)
+            .join(Allocation, Allocation.account_id == Account.account_id)
+            .filter(Resource.resource_name == resource, Project.projcode.in_(sorted(projcodes)),
+                    Account.is_active, Allocation.is_active)}
 
 
 def _hidden_on(names) -> Optional[date]:

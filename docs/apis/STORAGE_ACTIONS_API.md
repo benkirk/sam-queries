@@ -53,7 +53,8 @@ ticket keys are current. It costs about 16 statements.
 
 `facility_source` is `default`, `request` or `all`; `facilities` is empty for
 `all` (and for a deployment whose lever is empty). Keys are snake_case; dates are
-ISO; TiB values are rounded to two places. The field list is declared in
+ISO, and times carry no zone (naive Mountain, as SAM stores them); TiB values are
+rounded to two places. The field list is declared in
 `src/sam/schemas/storage_actions.py`.
 
 ### Actions
@@ -93,6 +94,10 @@ A resource whose report is `missing`, `stale` (older than 3 days) or `filtered`
 zero counts and empty lists, still with HTTP 200. Absent items would otherwise
 read as done. It is the same refusal the ticket task applies before filing, and
 the case a poller meets after a lane outage: skip that resource and try later.
+
+Every item is re-checked against live SAM: an expired project that holds an active
+allocation on the resource again (renewed since the report) is in neither `expire`
+nor `hidden` until the next report.
 
 `review` (older drift), `changed` (SAM moved since the report) and `in_grace`
 items are not listed; `sam-admin storage drift` is the view of everything.
