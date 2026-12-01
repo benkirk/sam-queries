@@ -4,7 +4,9 @@
 resource, source and snapshot date; a re-upload of the same snapshot replaces it.
 ``quota_drift_item`` tracks one ticketed drift (resource, SAM account, target TiB)
 until the quota matches. ``account_id`` is SAM's id, held as a plain integer: no
-status-side id ever goes into a SAM key. Timestamps are naive UTC.
+status-side id ever goes into a SAM key. Clocks: ``timestamp`` and the drift-item
+stamps are naive UTC (this bind's); ``snapshot_date``, ``report_date`` and
+``generated_at`` are the lane's naive Mountain wall clock, as the report carries them.
 Plan: ``docs/plans/STORAGE_QUOTA_DRIFT.md``.
 """
 
@@ -35,9 +37,9 @@ class QuotaReport(StatusBase, SessionMixin):
     resource = Column(String(64), nullable=False)
     #: The lane's source key, e.g. ``glade-json``: one resource can have several sources.
     source_key = Column(String(32), nullable=False)
-    #: When SAMuel received it; retention prunes on this column.
+    #: When SAMuel received it, naive UTC; retention prunes on this column.
     timestamp = Column(DateTime, nullable=False)
-    #: When the quota source was produced, and its date (the upsert key).
+    #: When the quota source was produced, and its date (the upsert key); Mountain.
     snapshot_date = Column(DateTime)
     report_date = Column(Date, nullable=False)
     #: When the reconcile ran, from the report when it carries one.

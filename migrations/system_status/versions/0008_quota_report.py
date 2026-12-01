@@ -2,7 +2,8 @@
 
 Two new tables, nothing existing touched, so the downgrade is a clean DROP.
 ``quota_report.body`` is MEDIUMTEXT on MySQL because a report is about 420 KB.
-Timestamps are naive UTC.
+``quota_report.timestamp`` and the drift-item stamps are naive UTC; ``snapshot_date``,
+``report_date`` and ``generated_at`` are the lane's naive Mountain wall clock.
 
 Revision ID: 0008_quota_report
 Revises: 0007_user_last_seen
