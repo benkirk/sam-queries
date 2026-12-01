@@ -2,7 +2,8 @@
 # POST each quota-reconcile <R>.<key>.latest.json report SAMuel has not yet received to
 # STATUS_API_URL/api/v1/status/quota-reconcile, where the storage drift task reads it.
 # Credentials: env.quota-upload, a symlink to env.collectors; quota-reconcile stays
-# credential-free. A report is marked sent only on a 2xx, so a failure retries next run.
+# credential-free. A report is marked sent only on a 2xx, so a failure retries next run;
+# one rewritten since its mark (a same-day rerun) is sent again and replaces SAMuel's copy.
 # Usage: quota-upload.sh [--dry-run]
 OUT="${NHD_STATE:-.}/quota-reconcile"
 SENT="${NHD_STATE:-.}/quota-upload"
@@ -25,7 +26,8 @@ for latest in "${reports[@]}"; do
     tag=$(basename "${latest}" .latest.json)
     report=$(readlink "${latest}")
     [[ -e "${latest}" ]] || { echo "${tag}: ${report} is gone (pruned); skipping"; continue; }
-    if [[ "$(cat "${SENT}/${tag}" 2>/dev/null)" == "${report}" ]]; then
+    # The mark names the report sent; a rerun rewrites the same dated file, so newer = re-send.
+    if [[ "$(cat "${SENT}/${tag}" 2>/dev/null)" == "${report}" && ! "${latest}" -nt "${SENT}/${tag}" ]]; then
         echo "${tag}: ${report} already uploaded"; continue
     fi
     if (( dry )); then
