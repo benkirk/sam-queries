@@ -344,13 +344,13 @@ class TestMergeDismissesTheSweepRows:
             row = AccountRequest.create(s, email='zz.merge.dismiss@example.invalid',
                                         first_name='G', last_name='Host',
                                         purpose='submission', created_by='task:xras_sweep',
-                                        xras_username='Ghost-User-Abcde')
+                                        xras_username='Ghost-User-D15e5')
             s.commit()
             rid = row.account_request_id
         try:
             client = MagicMock()
             client.merge_person.return_value = _result('merge_person')
-            service.merge_placeholder(factory, source_username='ghost-user-abcde',
+            service.merge_placeholder(factory, source_username='ghost-user-d15e5',
                                       target_username='real', operator='benkirk',
                                       client=client)
             with Session(engine) as s:
