@@ -25,7 +25,7 @@ RECENT_DAYS = 90
 #: A stored report older than this (by report_date) is not acted on.
 STALE_DAYS = 3
 TICKETED = ('quota_mismatch', 'allocation_without_quota')
-STATES = ('ticket', 'review', 'in_grace', 'past_grace', 'changed')
+STATES = ('ticket', 'review', 'in_grace', 'past_grace', 'changed', 'hidden', 'hidden_active')
 #: The quota source each resource's task trusts (the lane's hourly JSON sources).
 TRUSTED_SOURCES = {'Campaign_Store': 'glade-json', 'Destor': 'desc1-json'}
 #: What is filed, and what the actions API returns by default; empty = every facility.
@@ -55,10 +55,23 @@ class DriftItem:
     last_end_date: Optional[datetime] = None
     days_since_end: Optional[int] = None
     filesets: list = field(default_factory=list)
+    usage_tib: Optional[float] = None
+    files: Optional[int] = None
+    #: The lane's probe: True, False, or None (not probed, or the root could not be read).
+    hidden: Optional[bool] = None
+    hidden_on: Optional[date] = None
+    expired_dirs: Optional[list] = None
 
     @property
     def action(self) -> Optional[str]:
-        """The digest section: ``create``, ``adjust`` or ``split``; ``None`` unless ``ticket``."""
+        """``create``/``adjust``/``split`` (the digest's sections), ``expire`` or ``restore``.
+
+        ``expire`` needs the probe's no: an unprobed or unreadable fileset is never work.
+        """
+        if self.state == 'hidden_active':
+            return 'restore'
+        if self.state == 'past_grace':
+            return 'expire' if self.hidden is False else None
         if self.state != 'ticket':
             return None
         if self.category == 'allocation_without_quota':
@@ -72,7 +85,7 @@ class DriftItem:
 
     def as_dict(self) -> dict[str, Any]:
         out = {k: v for k, v in self.__dict__.items()}
-        for k in ('held_since', 'end_date', 'last_end_date'):
+        for k in ('held_since', 'end_date', 'last_end_date', 'hidden_on'):
             out[k] = out[k].isoformat() if out[k] else None
         return out
 
@@ -197,8 +210,12 @@ def derive(session: Session, report: dict, *, now: Optional[datetime] = None) ->
     resource = report['resource']
     cats = report.get('categories', {})
     candidates = [(c, i) for c in TICKETED for i in cats.get(c, ())]
-    allocs = _allocations_by_id(session, (i.get('allocation_id') for _, i in candidates))
-    by_account = _allocations_by_account(session, (a.account_id for a in allocs.values()))
+    hidden_active = cats.get('hidden_while_active', ())
+    allocs = _allocations_by_id(session, [i.get('allocation_id') for _, i in candidates]
+                                + [i.get('allocation_id') for i in hidden_active])
+    by_account = _allocations_by_account(session, (
+        allocs[i['allocation_id']].account_id for _, i in candidates
+        if i.get('allocation_id') in allocs))
     items: list[DriftItem] = []
     for category, raw in candidates:
         alloc = allocs.get(raw.get('allocation_id'))
@@ -228,18 +245,74 @@ def derive(session: Session, report: dict, *, now: Optional[datetime] = None) ->
         recent = item.held_since is not None and now - item.held_since <= timedelta(days=RECENT_DAYS)
         item.state = 'ticket' if recent else 'review'
 
-    for raw in cats.get('quota_after_expiry', ()):
+    expired = cats.get('quota_after_expiry', ())
+    # Re-checked live: a project renewed since the report is changed, never expire or hidden.
+    # Own account only; a new ancestor allocation shows in the next hourly report.
+    renewed = _renewed(session, resource, {raw['projcode'] for raw in expired})
+    for raw in expired:
         ended = raw.get('last_end_date')
         ended = datetime.fromisoformat(ended) if isinstance(ended, str) else ended
         days = (now.date() - ended.date()).days if ended else None
-        items.append(DriftItem(
-            resource=resource, category='quota_after_expiry', projcode=raw['projcode'],
-            facility=raw.get('facility'), last_end_date=ended, days_since_end=days,
-            quota_tib=(raw.get('limit_bytes') or 0) / 1024 ** 4,
-            filesets=[{'path': raw.get('path'), 'projcode': raw['projcode'],
-                       'limit_tib': (raw.get('limit_bytes') or 0) / 1024 ** 4}],
-            state='in_grace' if days is not None and days <= ACCESS_GRACE_PERIOD else 'past_grace'))
+        item = _fileset_drift(resource, 'quota_after_expiry', raw)
+        item.last_end_date, item.days_since_end = ended, days
+        item.state = ('changed' if item.projcode in renewed else 'hidden' if item.hidden else
+                      'in_grace' if days is not None and days <= ACCESS_GRACE_PERIOD else 'past_grace')
+        items.append(item)
+
+    for raw in hidden_active:
+        # Re-checked live as the ticket items are: an allocation ended since the report is changed.
+        item = _fileset_drift(resource, 'hidden_while_active', raw)
+        items.append(item)
+        alloc = allocs.get(raw.get('allocation_id'))
+        if alloc is None:
+            continue
+        project = alloc.account.project
+        item.account_id, item.allocation_id = alloc.account_id, alloc.allocation_id
+        item.end_date, item.target_tib = alloc.end_date, float(alloc.amount)
+        item.lead = project.lead.username if project.lead else None
+        if alloc.is_active:
+            item.state = 'hidden_active'
     return items
+
+
+def _renewed(session: Session, resource: str, projcodes: set) -> set:
+    """The ``projcodes`` holding an active allocation on ``resource`` now; one query."""
+    from sam.accounting.accounts import Account
+    from sam.accounting.allocations import Allocation
+    from sam.projects.projects import Project
+    from sam.resources.resources import Resource
+    if not projcodes:
+        return set()
+    return {pc for (pc,) in session.query(Project.projcode).distinct()
+            .join(Account, Account.project_id == Project.project_id)
+            .join(Resource, Resource.resource_id == Account.resource_id)
+            .join(Allocation, Allocation.account_id == Account.account_id)
+            .filter(Resource.resource_name == resource, Project.projcode.in_(sorted(projcodes)),
+                    Account.is_active, Allocation.is_active)}
+
+
+def _hidden_on(names) -> Optional[date]:
+    """The newest date in ``.expired-<YYYY-MM-DD>`` names: the day HSG hid the data."""
+    days = []
+    for name in names or ():
+        try:
+            days.append(date.fromisoformat(name[-10:]))
+        except ValueError:
+            continue
+    return max(days, default=None)
+
+
+def _fileset_drift(resource: str, category: str, raw: dict) -> DriftItem:
+    """One fileset item (expiry or hidden), with the probe's answer."""
+    tib = (raw.get('limit_bytes') or 0) / 1024 ** 4
+    dirs = raw.get('expired_dirs')
+    return DriftItem(
+        resource=resource, category=category, projcode=raw['projcode'], state='changed',
+        facility=raw.get('facility'), quota_tib=tib,
+        usage_tib=(raw.get('usage_bytes') or 0) / 1024 ** 4, files=raw.get('files'),
+        filesets=[{'path': raw.get('path'), 'projcode': raw['projcode'], 'limit_tib': tib}],
+        hidden=None if dirs is None else bool(dirs), hidden_on=_hidden_on(dirs),
+        expired_dirs=dirs)
 
 
 def summarize(items: Iterable[DriftItem]) -> dict[str, dict[str, int]]:
@@ -362,3 +435,71 @@ def load_all(sam_session: Session, status_session: Session, *, now: datetime,
     """:func:`load_resource` for every trusted source, or ``only`` one."""
     return [load_resource(sam_session, status_session, name, now=now, scope=scope)
             for name in TRUSTED_SOURCES if only is None or name == only]
+
+
+#: The API's vocabulary, in listing order: the digest's sections, then expiry.
+ACTIONS = ('create', 'adjust', 'split', 'expire', 'restore')
+_TICKETED_ACTIONS = ('create', 'adjust', 'split')
+
+
+def _tib(x) -> Optional[float]:
+    return None if x is None else round(x, 2)
+
+
+def _day(x) -> Optional[str]:
+    return x.date().isoformat() if isinstance(x, datetime) else x.isoformat() if x else None
+
+
+def _action_row(i: DriftItem, plan: ResourcePlan) -> dict:
+    ticketed = i.action in _TICKETED_ACTIONS
+    key = plan.tickets.get(i.account_id) if ticketed else None
+    return {
+        'action': i.action, 'projcode': i.projcode, 'facility': i.facility, 'lead': i.lead,
+        # A restore moves data, it asks for no quota; an ancestor's amount would misread.
+        'target_tib': _tib(i.target_tib) if i.action in _TICKETED_ACTIONS else None,
+        'current_tib': _tib(i.quota_tib), 'usage_tib': _tib(i.usage_tib), 'files': i.files,
+        'filesets': [{'path': f['path'], 'projcode': f['projcode'],
+                      'limit_tib': _tib(f['limit_tib'])} for f in i.filesets],
+        'changed': _day(i.held_since), 'comment': (i.change_comment or '').strip() or None,
+        'allocation_end': _day(i.end_date or i.last_end_date),
+        'days_since_end': i.days_since_end, 'hidden_on': _day(i.hidden_on),
+        'expired_dirs': i.expired_dirs,
+        'ticket': key if key != 'pending' else None,
+        'prior_ticket': plan.prior.get(i.account_id) if ticketed else None,
+    }
+
+
+def _hidden_row(i: DriftItem) -> dict:
+    return {'projcode': i.projcode, 'facility': i.facility,
+            'path': i.filesets[0]['path'] if i.filesets else None,
+            'hidden_on': _day(i.hidden_on), 'expired_dirs': i.expired_dirs,
+            'current_tib': _tib(i.quota_tib), 'usage_tib': _tib(i.usage_tib), 'files': i.files,
+            'allocation_end': _day(i.last_end_date), 'days_since_end': i.days_since_end}
+
+
+def _resource_actions(d: ResourceDrift, facilities: frozenset) -> dict:
+    # A refused report lists nothing: absent items would read as done, and HSG would redo work.
+    usable = d.status.reason is None
+    items = [i for i in d.items if not facilities or (i.facility or '').upper() in facilities]
+    items = items if usable else []
+    actions = sorted((i for i in items if i.action),
+                     key=lambda i: (ACTIONS.index(i.action), i.facility or '', i.projcode))
+    hidden = sorted((i for i in items if i.state == 'hidden'),
+                    key=lambda i: (i.facility or '', i.projcode))
+    counts = {a: sum(i.action == a for i in actions) for a in ACTIONS}
+    counts['hidden'] = len(hidden)
+    counts['unverified'] = sum(i.state == 'past_grace' and i.hidden is None for i in items)
+    return {'resource': d.resource, 'source': d.source,
+            'snapshot_date': d.status.snapshot_date, 'generated_at': d.status.generated_at,
+            'age_days': d.status.age_days, 'usable': usable, 'reason': d.status.reason,
+            'expiry_probe': (d.body or {}).get('expiry_probe'), 'counts': counts,
+            'actions': [_action_row(i, d.plan) for i in actions],
+            'hidden': [_hidden_row(i) for i in hidden]}
+
+
+def build_actions(drifts: Iterable[ResourceDrift], facilities: frozenset, *,
+                  facility_source: str, now: datetime) -> dict:
+    """``GET /api/v1/storage/actions``' payload; ``facilities`` empty means every facility."""
+    return {'kind': 'storage_actions', 'as_of': now.replace(microsecond=0).isoformat(),
+            'facilities': sorted(facilities), 'facility_source': facility_source,
+            'resources': [_resource_actions(d, facilities) for d in drifts]}

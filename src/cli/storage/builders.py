@@ -8,11 +8,12 @@ def build_drift(resources: list[dict], *, facilities, states) -> dict:
 
 def resource_entry(name: str, source: str, status, items, tickets: dict) -> dict:
     """``filtered`` and ``stale`` say what the ticket task would refuse this report for."""
-    from sam.queries.storage_drift import summarize
+    from sam.queries.storage_drift import TICKETED, summarize
     rows = []
     for i in items:
         row = i.as_dict()
-        row['ticket'] = tickets.get(i.account_id)
+        # A restore row carries the covering account, whose digest ticket never asks for it.
+        row['ticket'] = tickets.get(i.account_id) if i.category in TICKETED else None
         rows.append(row)
     return {'resource': name, 'source': source, 'snapshot_date': status.snapshot_date,
             'generated_at': status.generated_at, 'filtered': status.filtered,

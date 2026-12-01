@@ -57,6 +57,8 @@ class GpfsQuotaReader(QuotaReader):
     mount_root = '/gpfs/csfs1'
     _parse_date = staticmethod(_parse_snapshot_date)
     mount_hosts = ['derecho', 'casper']
+    #: HSG moves an expired fileset's data into ``<fileset>/.expired-<YYYY-MM-DD>/``.
+    expired_prefix = '.expired-'
 
     def read(self) -> list[QuotaEntry]:
         with open(self.path) as fh:

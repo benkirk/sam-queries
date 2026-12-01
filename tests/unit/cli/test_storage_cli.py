@@ -158,3 +158,36 @@ class TestStorageDrift:
         assert (r['resource'], r['source'], r['stale']) == (body['resource'], 'glade-json', False)
         assert {i['projcode']: i['ticket'] for i in r['items']} == {
             recent.account.project.projcode: 'RC-77', old.account.project.projcode: None}
+
+    def test_hidden_active_rows_are_listed_and_filterable(self, runner, report, tmp_path,
+                                                          mock_db_session):
+        from cli.storage import builders
+        from sam.queries import storage_drift as sd
+        path, (recent, _) = report
+        body = json.load(open(path))
+        projcode = recent.account.project.projcode
+        body['categories']['hidden_while_active'] = [{
+            'projcode': projcode, 'facility': 'UNIV', 'path': '/gpfs/csfs1/univ/x',
+            'limit_bytes': 1024 ** 4, 'usage_bytes': 0, 'files': 1,
+            'expired_dirs': ['.expired-2026-10-15'], 'allocation_id': recent.allocation_id,
+            'account_id': recent.account_id, 'allocation_projcode': projcode}]
+        body['categories']['quota_after_expiry'] = [{
+            'projcode': 'UHID0001', 'facility': 'UNIV', 'path': '/p', 'limit_bytes': 1024 ** 4,
+            'last_end_date': (NOW - timedelta(days=200)).isoformat(),
+            'expired_dirs': ['.expired-2026-03-26']}]
+        hid = tmp_path / 'hidden.json'
+        hid.write_text(json.dumps(body))
+        [r] = _run(runner, '--report', str(hid), '--state', 'hidden_active')['resources']
+        assert [(i['projcode'], i['hidden_on']) for i in r['items']] == [(projcode, '2026-10-15')]
+        [r] = _run(runner, '--report', str(hid), '--state', 'hidden')['resources']
+        assert [i['projcode'] for i in r['items']] == ['UHID0001']
+        plain = runner.invoke(admin, ['storage', 'drift', '--report', str(hid)])
+        assert 'hidden_active' in plain.output and 'UHID0001' not in plain.output
+        # Review F2: the covering account's digest ticket is never shown on its restore row.
+        rows = builders.resource_entry('R', 's', sd.report_status(body, NOW.date()),
+                                       sd.derive(mock_db_session, body, now=NOW),
+                                       {recent.account_id: 'RC-77'})['items']
+        assert {(i['category'], i['ticket']) for i in rows if i['projcode'] == projcode} == {
+            ('allocation_without_quota', 'RC-77'), ('hidden_while_active', None)}
+        verbose = runner.invoke(admin, ['storage', 'drift', '--report', str(hid), '--verbose'])
+        assert 'UHID0001' in verbose.output and 'hidden 2026-03-26' in ' '.join(verbose.output.split())
