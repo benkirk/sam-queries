@@ -11,5 +11,7 @@ hourly     casper          prod,dev  quota-reconcile
 hourly     casper          prod,dev  quota-upload
 daily      casper,derecho  prod      jobhist-sync daily
 daily      casper,derecho  prod,dev  accounting-comp --last 7d
-daily      casper          prod,dev  accounting-disk
+# prod also links each new fileset to its project (the report's reopen/rename/create).
+daily      casper          prod      accounting-disk --reconcile-directories
+daily      casper          dev       accounting-disk
 weekly     casper,derecho  prod      jobhist-sync weekly
