@@ -23,7 +23,7 @@ def validate_accounting_dates(
     if date_str and (start or end):
         raise click.BadParameter("Cannot use --date with --start/--end")
     if not any([date_str, start, end, today_flag, last]):
-        raise click.UsageError("Specify a date: --date, --today, --last N[d], or --start/--end")
+        raise click.UsageError("Specify a date: --date, --today, --last N[d|h|w|m|y], or --start/--end")
     for val, name in [(date_str, '--date'), (start, '--start'), (end, '--end')]:
         if val:
             try:
