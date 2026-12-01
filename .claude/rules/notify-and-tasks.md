@@ -140,7 +140,8 @@ ticket defers them to tomorrow), from the lane's latest uploaded `quota_reconcil
 facility-blind; `SAM_TASKS_STORAGE_FACILITIES` limits only what is filed. Item rows
 (`quota_drift_item`, status DB) are written `pending` with the digest's handle before the
 filing and stamped with the key after; a crash in between is recovered by `find(handle)`.
-Keys `storage_quota:<resource_id>:{<YYYYMMDD>:open,<ticket>:added:<account@target,...>,<ticket>:matched:<account@target,...>,<ticket>:complete:<items held>}`.
+Keys `storage_quota:<resource_id>:{<YYYYMMDD>:open,<ticket>:added:<tag>,<ticket>:matched:<tag>,<ticket>:complete:<items held>}`,
+`<tag>` the first 16 hex of the sha1 of the sorted `account@target` pairs (dedup_key is 128 characters).
 ⚠️ **The CronJob's second ticket writer**: prod's `tasks.env` already arms Jira writes, so
 `STORAGE_QUOTA_TICKETS_ENABLED` (`"0"` in both envs, pinned by `test_helm_jira_levers.py`) is
 all that keeps it in shadow; arming without `JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID` raises, and

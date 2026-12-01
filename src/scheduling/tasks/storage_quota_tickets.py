@@ -12,6 +12,7 @@ report only. Armed, a missing, filtered or over-three-day-old report fails that 
 
 from __future__ import annotations
 
+import hashlib
 import os
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -71,8 +72,10 @@ def open_key(resource_id: int, day: date) -> str:
 
 
 def _tag(pairs) -> str:
-    """``account@target`` pairs: a key names what was asked, so a new target is a new key."""
-    return ','.join(sorted(f'{a}@{t:g}' for a, t in pairs))
+    """The sorted ``account@target`` pairs, hashed: a new target is a new key, and the key
+    stays inside notification_log.dedup_key's 128 characters however many items it names."""
+    joined = ','.join(sorted(f'{a}@{t:g}' for a, t in pairs))
+    return hashlib.sha1(joined.encode()).hexdigest()[:16]
 
 
 def added_key(resource_id: int, ticket: str, pairs) -> str:

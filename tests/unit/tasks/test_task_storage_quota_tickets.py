@@ -437,6 +437,21 @@ class TestTheTask:
         assert rows == [(10, 'resolved'), (12, 'resolved'), (14, 'filed')]
         assert sum('quota change since this ticket opened' in t for _, t, _ in provider.comments) == 2
 
+    def test_a_many_item_key_fits_the_ledger_and_suppresses(
+            self, session, status_session, resource, ctx, provider):
+        """N1: dedup_key is String(128); a clipped key could never be found again."""
+        from sam.notify.models import NotificationLog
+        assert len(mod.matched_key(10**6, 'RC-123456', [(i, 1000.5) for i in range(60)])) < 128
+        allocs = [_alloc(session, resource, amount=2 + n, changed=NOW - timedelta(days=3))
+                  for n in range(10)]
+        _store(status_session, _report(resource, missing=allocs))
+        TASKS[NAME].fn(ctx())
+        _store(status_session, _report(resource, matched=allocs))
+        TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=1)))
+        key = mod.matched_key(resource.resource_id, 'FAKE-1',
+                              [(a.account_id, float(a.amount)) for a in allocs])
+        assert session.query(NotificationLog).filter_by(dedup_key=key, status='sent').count() == 1
+
     @pytest.mark.parametrize('kind', ['missing', 'stale', 'filtered'])
     def test_in_shadow_a_missing_stale_or_filtered_report_is_detail_only(
             self, session, status_session, resource, ctx, monkeypatch, kind):
