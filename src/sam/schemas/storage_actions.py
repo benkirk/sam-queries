@@ -16,6 +16,7 @@ class StorageFilesetSchema(Schema):
 
 class StorageActionSchema(Schema):
     action = fields.String()
+    resource = fields.String()
     projcode = fields.String()
     facility = fields.String(allow_none=True)
     lead = fields.String(allow_none=True)
@@ -35,6 +36,7 @@ class StorageActionSchema(Schema):
 
 
 class StorageHiddenSchema(Schema):
+    resource = fields.String()
     projcode = fields.String()
     facility = fields.String(allow_none=True)
     path = fields.String(allow_none=True)

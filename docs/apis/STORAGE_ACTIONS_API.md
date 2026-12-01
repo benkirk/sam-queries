@@ -19,7 +19,10 @@ curl -u "$SAM_API_USER:$SAM_API_PASS" \
 | Parameter | Meaning |
 |---|---|
 | `resource` | One trusted resource (`Campaign_Store`, `Destor`); anything else is a 400 naming the legal values. Absent: every one. |
-| `facility` | Repeatable (or comma-separated), case-insensitive. Absent: the deployment's `SAM_TASKS_STORAGE_FACILITIES` (UNIV and WNA in production), the facilities the digest covers. `facility=all`: every facility. |
+| `facility` | Repeatable (or comma-separated), case-insensitive; `facilities` is accepted too. Absent: the deployment's `SAM_TASKS_STORAGE_FACILITIES` (UNIV and WNA in production), the facilities the digest covers. `facility=all`: every facility. |
+
+Any other parameter is a 400 naming the legal ones, so a misspelled filter cannot
+fall back to the default silently.
 
 Authentication: an API key (HTTP Basic) or a session, holding
 `view_storage_actions`. Under `RBAC_SOURCE=db` a key needs that grant
@@ -42,10 +45,10 @@ ticket keys are current. It costs about 16 statements.
     "expiry_probe": {"prefix": ".expired-", "probed": 709, "unreadable": 0},
     "counts": {"create": 6, "adjust": 3, "split": 0, "expire": 40, "restore": 1,
                "hidden": 44, "unverified": 0},
-    "actions": [{"action": "adjust", "projcode": "UMIC0104", "target_tib": 15.0,
+    "actions": [{"action": "adjust", "resource": "Campaign_Store", "projcode": "UMIC0104", "target_tib": 15.0,
                  "current_tib": 5.0, "filesets": [{"path": "/gpfs/csfs1/univ/umic0104",
                  "projcode": "UMIC0104", "limit_tib": 5.0}], "ticket": "RC-41200", "...": "..."}],
-    "hidden": [{"projcode": "UAHV0006", "path": "/gpfs/csfs1/univ/uahv0006",
+    "hidden": [{"resource": "Campaign_Store", "projcode": "UAHV0006", "path": "/gpfs/csfs1/univ/uahv0006",
                 "hidden_on": "2026-10-15", "expired_dirs": [".expired-2026-10-15"], "...": "..."}]
   }]
 }
@@ -59,7 +62,9 @@ rounded to two places. The field list is declared in
 
 ### Actions
 
-One action shape serves all five; a field an action does not use is `null`.
+One action shape serves all five; a field an action does not use is `null`. Each action
+and hidden row carries its `resource` (`Campaign_Store` is GPFS, `Destor` Lustre), so a
+flattened list of a default call still says which filesystem a change belongs to.
 
 | `action` | When | Key fields |
 |---|---|---|

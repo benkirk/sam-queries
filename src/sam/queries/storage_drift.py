@@ -454,7 +454,8 @@ def _action_row(i: DriftItem, plan: ResourcePlan) -> dict:
     ticketed = i.action in _TICKETED_ACTIONS
     key = plan.tickets.get(i.account_id) if ticketed else None
     return {
-        'action': i.action, 'projcode': i.projcode, 'facility': i.facility, 'lead': i.lead,
+        'action': i.action, 'resource': i.resource, 'projcode': i.projcode,
+        'facility': i.facility, 'lead': i.lead,
         # A restore moves data, it asks for no quota; an ancestor's amount would misread.
         'target_tib': _tib(i.target_tib) if i.action in _TICKETED_ACTIONS else None,
         'current_tib': _tib(i.quota_tib), 'usage_tib': _tib(i.usage_tib), 'files': i.files,
@@ -470,7 +471,7 @@ def _action_row(i: DriftItem, plan: ResourcePlan) -> dict:
 
 
 def _hidden_row(i: DriftItem) -> dict:
-    return {'projcode': i.projcode, 'facility': i.facility,
+    return {'resource': i.resource, 'projcode': i.projcode, 'facility': i.facility,
             'path': i.filesets[0]['path'] if i.filesets else None,
             'hidden_on': _day(i.hidden_on), 'expired_dirs': i.expired_dirs,
             'current_tib': _tib(i.quota_tib), 'usage_tib': _tib(i.usage_tib), 'files': i.files,
