@@ -1,10 +1,11 @@
 """`sam-admin accounting --reconcile-quotas`: allocations against filesystem quota truth."""
 from cli.core.output import output_json, refuse_json_write
 from cli.core.utils import EXIT_ERROR, EXIT_SUCCESS
+from sam.dates import start_of_today
 from sam.summaries.disk_summaries import BYTES_PER_TIB
 import getpass
 import os
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Optional, Sequence
 
 from cli.accounting.display import (
@@ -483,10 +484,7 @@ class QuotaReconcileMixin:
         # normalize_end_date is reached, so yesterday-at-midnight fails
         # validation against any start_date later in yesterday. The audit trail
         # timestamps the real moment, so the 1-day backdate loses nothing.
-        effective_end = (
-            datetime.combine(date.today(), datetime.min.time())
-            - timedelta(seconds=1)
-        )
+        effective_end = start_of_today() - timedelta(seconds=1)
 
         try:
             with management_transaction(self.session):

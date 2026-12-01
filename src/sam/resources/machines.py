@@ -1,6 +1,7 @@
 #-------------------------------------------------------------------------bh-
 # Common Imports:
 from ..base import *
+from ..dates import start_of_today
 from ..sqlcompat import sam_now
 #-------------------------------------------------------------------------eh-
 
@@ -288,7 +289,7 @@ class Queue(Base, TimestampMixin, SessionMixin):
             )
 
         if start_date is None:
-            start_date = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+            start_date = start_of_today()
 
         queue = cls(
             resource_id=resource_id,

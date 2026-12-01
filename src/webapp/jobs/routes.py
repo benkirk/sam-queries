@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime, timedelta
-from sam.dates import parse_ymd_or
+from sam.dates import parse_ymd_or, start_of_today
 from typing import Optional
 
 from flask import Blueprint, abort, render_template, request, url_for
@@ -1498,7 +1498,7 @@ def _age_band_ctx(panel: dict) -> dict:
     carries no ``days`` (it is not a field of the form), so there is nothing
     for the range to lose to.
     """
-    anchor = datetime.combine(date.today(), datetime.min.time())
+    anchor = start_of_today()
     return {
         'age_bands': age_bands.band_map(service.JOBS_AGE_BANDS, anchor,
                                         'start', 'end'),
