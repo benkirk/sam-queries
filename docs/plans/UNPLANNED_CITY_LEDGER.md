@@ -2695,6 +2695,9 @@ against the tree, three were already fixed, several counts were wrong, and two b
   `_fileset_rows`), `BYTES_PER_TIB`, one `item_rows` closure; `TestTheDigestContext` pins a
   builder the goldens never exercised.
 - [x] **lift**: `MnemonicLookup` and the user dashboard's `page_context` are public (entry 33's F9).
+- [x] **tests**: the `test_nhd_env_layers` signal flake, open since 2026-11-05. The fake's `sleep`
+  could miss the group signal and hold the lane's pipes; the test waits on the lane instead.
+  Record: `docs/plans/implemented/NHD_ENV_LAYERS_SIGNAL_FLAKE.md`.
 - [x] **docs**: about 45 stale statements in code comments, the rules and skills, `CLAUDE.md`,
   the READMEs, `docs/` and the plans; `STALE_PLACEHOLDER_ROWS.md` retired.
 
@@ -2740,10 +2743,10 @@ against the tree, three were already fixed, several counts were wrong, and two b
 - [ ] Comments that still say the dispatcher wakes hourly (it wakes every 15 minutes):
   `system_status/queries/task_runs.py`, `scheduling/runner.py`, `scheduling/schedules.py`,
   `scheduling/tasks/expiration_notices.py`. Prose only; no threshold was found resting on it.
-- [ ] CI flakes seen in the window: `account_user` deadlocks under xdist. The
-  `test_nhd_env_layers` signal failure is diagnosed (the fake's `sleep` can miss the group
-  signal and hold the lane's pipes; the test should wait on the lane, not its pipes); its fix
-  is a separate change.
+- [ ] Flakes seen under xdist, each once (Ben, 2026-12-01: wait for a recurrence): `account_user`
+  deadlocks; `test_fstree_queries.py::TestExpiredNodeRosterHonorsMembershipWindow`;
+  `test_task_unix_group_masks.py::TestSweep::test_disagreement_...` counted two re-asserted
+  masks, the second (`zz-mask-test` on `csg`) a row another worker had committed.
 
 **Review** (pr-review, 2026-12-01, at `cebeccd9`): sound. Four picks landed: hours are opt-in
 in `parse_duration_days` (the fold had let `masks open --until 1h` mean "until tomorrow"), the

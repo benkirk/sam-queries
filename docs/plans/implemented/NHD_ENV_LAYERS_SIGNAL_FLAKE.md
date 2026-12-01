@@ -1,8 +1,28 @@
 # Handoff: the `test_nhd_env_layers` signal flake
 
-**Status:** diagnostics landed 2026-11-05, cause still uncaptured. The test now fails with the lane's return code, the leftover file names and its stderr tail, and names a held pipe when `communicate` times out. 12 runs of the file alone under 8 workers (192 signal cases) did not reproduce it; it needs the whole suite's load. Next: paste the first full-run failure here.
-**Kickoff:** "Read docs/plans/NHD_ENV_LAYERS_SIGNAL_FLAKE.md and make the signal test deterministic
-without weakening what it proves. Branch from `origin/staging`, one PR."
+**Status:** fixed 2026-12-01 (sweep 40, #999). The cause was in the test's fake, not in `lane.sh`;
+the finding is below, and the sections after it are the handoff as it stood.
+
+## Finding (2026-12-01)
+
+The diagnostics caught it on the first full run: `SIGINT: the lane was still running after 20 s,
+so a child kept the pipes open`, stderr empty. It failed three full runs out of three, and alone
+under CPU saturation for SIGTERM and SIGHUP as well.
+
+- The fake `apptainer` prints `READY`, then forks `sleep`. The test signals the group as soon as
+  it reads `READY`. Under load the signal lands while the fake is starting `sleep`: both shells
+  get it and exit with the right code (130, 143, 129), and the `sleep` never receives it.
+- The orphaned `sleep` holds the lane's stdout for `FAKE_SLEEP` seconds, and the test waited on
+  those pipes (`communicate(timeout=20)`), so a lane that had exited correctly read as hung.
+- Ruled out: a test leaving a signal ignored or blocked in the xdist worker. A probe over the
+  whole suite logged no change of disposition or mask, and normal state at the failing test.
+- A standalone copy of the race: bash gone in 0.05 s with the trap's exit code, pipes open for
+  the full sleep; with a builtin loop between `READY` and `sleep`, closed at once.
+
+Fix: the test waits on the lane process (`p.wait`), then SIGKILLs the group to reap a leftover
+`sleep` before reading output. It still asserts the exit code (128 + signal) and that the merged
+file is gone. Whole suite on the fix: no failure in two runs on staging. Candidate 2 below was
+the right family (a delayed reap), but the 5 s poll was never the limit; the pipe wait was.
 
 ## What fails
 
