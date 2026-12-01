@@ -46,7 +46,7 @@ from sam.queries.admin import (
     get_institution_type_tree,
     get_institutions_with_members,
     get_countries_with_institutions,
-    get_aoi_groups_with_areas,
+    get_aoi_groups,
     get_areas_of_interest_with_projects,
     get_contract_detail,
     get_contracts_with_pi,
@@ -143,7 +143,7 @@ def htmx_organizations_card():
 
     org_tree = _dfs(None, 0)
 
-    aoi_groups = get_aoi_groups_with_areas(db.session, active_only=active_only)
+    aoi_groups = get_aoi_groups(db.session, active_only=active_only)
     aois = get_areas_of_interest_with_projects(db.session, active_only=active_only)
 
     nsf_programs = get_nsf_programs_with_contracts(db.session, active_only=active_only)

@@ -41,7 +41,7 @@
             {% endif %}
             {% for r in resources if r.resource_id in data.amounts %}
             <dt class="col-sm-4">{{ r.name }}</dt>
-            <dd class="col-sm-8">{% if r.yes_no %}Yes{% else %}{{ data.amounts[r.resource_id] | fmt_number(raw=True) }} {{ r.units }}{% endif %}</dd>
+            <dd class="col-sm-8">{% if r.yes_no %}Yes{% else %}{{ data.amounts[r.resource_id] | fmt_number(raw=True) }} {{ r.units | fmt_unit }}{% endif %}</dd>
             {% endfor %}
             {% endif %}
             {{ grant_facts(data.grant, grant_agencies) }}

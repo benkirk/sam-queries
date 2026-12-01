@@ -1,7 +1,7 @@
 """``sam-search user``'s last-seen read side: the panel row and ``--not-seen-since``."""
 
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 import click
@@ -20,9 +20,27 @@ from system_status.timeutil import utcnow_naive
 ])
 def test_parse_duration_days(spec, days):
     assert parse_duration_days(spec, '--x') == days
+    assert parse_duration_days(spec, '--x', hours=True) == days
 
 
-@pytest.mark.parametrize('spec', ['x', '0', '-1', '', 'y', '1.5y'])
+@pytest.mark.parametrize('spec, days', [('12h', 1), ('36h', 2), ('1h', 1), ('24H', 1), ('25h', 2)])
+def test_a_look_back_window_takes_hours_rounded_up(spec, days):
+    """'12h' means "today", never a window of no days."""
+    assert parse_duration_days(spec, '--last', hours=True) == days
+
+
+def test_hours_are_refused_unless_asked_for():
+    """An expiry in hours must not become a day: `masks open --until 1h` is not "until tomorrow"."""
+    from cli.group_masks.commands import parse_until
+    with pytest.raises(click.BadParameter, match='N, Nd, Nw, Nm or Ny'):
+        parse_duration_days('12h', '--not-seen-since')
+    with pytest.raises(click.BadParameter):
+        parse_until('1h', now=datetime(2026, 12, 1, 9, 0))
+    with pytest.raises(click.BadParameter, match='at least one day'):
+        parse_duration_days('0h', '--last', hours=True)
+
+
+@pytest.mark.parametrize('spec', ['x', '0', '-1', '', 'y', '1.5y', '12h', 'h'])
 def test_parse_duration_days_rejects(spec):
     with pytest.raises(click.BadParameter):
         parse_duration_days(spec, '--x')

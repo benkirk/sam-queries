@@ -23,7 +23,7 @@ from flask import abort, current_app, has_app_context
 from flask_login import current_user
 
 from sam.security.permissions import (  # noqa: F401 -- re-exported
-    ALL_CREATE, ALL_DELETE, ALL_EDIT, ALL_VIEW, Permission, _perms_with_action,
+    ALL_CREATE, ALL_DELETE, ALL_EDIT, ALL_VIEW, Permission,
 )
 from sam.security.rbac_catalog import RoleCatalog, build_catalog
 from sam.security.rbac_defaults import DEFAULT_GRANTS, DEFAULT_ROLES

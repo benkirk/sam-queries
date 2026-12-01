@@ -57,6 +57,7 @@ From `scripts/sweep_inventory.py`, whole tree, run at the end commit.
 | 2026-11-05 | `8ea42a3f` + sweep 37 (the XRAS tree) | 44 / 56 / 26 | 1 (2) | 28 / 91 | 20 (20), 2 kept | 5,698 / 55 / 10 | 107 (53) | 0 / 0 | 0 | 6 / 5 | 17 (13) | 5 |
 | 2026-11-10 | `148676cb` + sweep 38 (the XRAS loop end to end), py only | 44 / 56 / 26 | 1 (2) | 28 / 91 | — | — | — | — | — | — | — | 5 |
 | 2026-11-11 | `e5398e99` + sweep 39 (expanded rows across a reload) | 44 / 56 / 26 | 1 (2) | 28 / 91 | 20 (20), 2 kept | 5,727 / 55 / 10 | 107 (53) | 0 / 0 | 0 | 6 / 5 | 17 (13) | 5 |
+| 2026-12-01 | `102e717e` + sweep 40 (window, #939-#998) | 41 / 52 / 26 | 1 (2) | 29 / 97 | 20 (20), 2 kept | 5,724 / 55 / 10 | 107 (53) | 0 / 0 | 0 | 6 / 5 | 17 (13) | 5 |
 
 ## 1. 2026-10-03: allocations views, window sweep
 
@@ -2658,6 +2659,101 @@ id, positional only when the opportunity id is null.
 **Open:** a detector for a persisted collapse whose id is built from `loop.index` (four found by
 grep; the gate cannot see Jinja expressions).
 
+## 40. 2026-12-01: window sweep, #939 to #998, and the fix-later lists
+
+**Mode:** window, `e5398e99..origin/staging` (`102e717e`; 37 PRs, 273 files, +13,840 lines: XRAS
+submission go-live, "More time or resources", the award audit and repost-wait, the ingress
+stopgaps, durable logs, Postgres timeouts, the storage quota drift sprint). **End commit:**
+`102e717e`. Ben asked for a cats-and-dogs PR over the fix-later items the sprints had parked
+(`SAMUEL_PRESENTATION.md` section 14, `STORAGE_QUOTA_DRIFT.md`, this ledger's open lists, session
+notes). Read as one design the window holds: every new route and command has behavioral tests and
+the right decorators. The lists were stale in both directions: of about sixty items checked
+against the tree, three were already fixed, several counts were wrong, and two bugs were on no list.
+
+**Done** (one commit each, PR #999):
+
+- [x] **bug**: the gunicorn access-log filter raised `TypeError` on a request with no path.
+- [x] **bug**: `sam-admin xras --award-audit` had no empty-catalog guard, so it reported every
+  award `resource_unmapped` where the API answers 503; one `award_resource_keys` for both.
+- [x] **drift**: `ProductionConfig.validate` read two flags against its own truthy list, without
+  `on`; it could warn that mail was off while mail was sending.
+- [x] **tests**: a `tests/unit/tasks` file run alone with `-n 0` failed (`FLASK_ACTIVE` was set
+  after that directory's conftest imported the status models).
+- [x] **drift, visible**: My Requests printed XRAS's raw unit ("TB") where the `/request` receipt
+  prints the house label; `is_yes_no` lifted from two copies.
+- [x] **drift**: the Configuration card showed task-filed ticket kinds with the webapp's defaults
+  (the #998 review's item); `TASK_KINDS`, pinned to `tasks.env` by a gate.
+- [x] **delete / propagate**, seven small ones: the dead `_perms_with_action` re-export;
+  `ticket_handle()` for a hand-written `SAM-AR-`; `start_of_today()` at five sites; `strip_or_none`
+  for `_clean_note`; the Organizations card's unused `selectinload` (sweep 35's open item);
+  `Project.is_active` in `list_projects`; one CSS rule for two pointer-cursor classes.
+- [x] **consolidate**: one `--last` parser (three grammars), one status-DB session helper (three
+  spellings), storage and XRAS display counts and dates through the shared helpers.
+- [x] **lift**: `post_comment` beside `file_once` for the post-and-record core both ticket tasks
+  repeated.
+- [x] **consolidate**: `digest_context` moved beside `_action_row` (shared `_tib`, `_day`,
+  `_fileset_rows`), `BYTES_PER_TIB`, one `item_rows` closure; `TestTheDigestContext` pins a
+  builder the goldens never exercised.
+- [x] **lift**: `MnemonicLookup` and the user dashboard's `page_context` are public (entry 33's F9).
+- [x] **tests**: the `test_nhd_env_layers` signal flake, open since 2026-11-05. The fake's `sleep`
+  could miss the group signal and hold the lane's pipes; the test waits on the lane instead.
+  Record: `docs/plans/implemented/NHD_ENV_LAYERS_SIGNAL_FLAKE.md`.
+- [x] **docs**: about 45 stale statements in code comments, the rules and skills, `CLAUDE.md`,
+  the READMEs, `docs/` and the plans; `STALE_PLACEHOLDER_ROWS.md` retired.
+
+**Tried and dropped:**
+
+- A shared ticket-writer guard, `armed()`, and one cap exception for the two ticket tasks: a
+  line or two each, and the cap exceptions' `task_detail` keys (`items`, `opens`) are the data.
+  The first estimate for this group was about 65 lines removed; the honest lift was about 10.
+- The storage task's `already_sent` check inside `post_comment`: deliberate there (keys minted at
+  write time, the ledger finishes rows after a lost status-DB write), and the XRAS task asks
+  the ledger in its planner.
+- `parse_wire_date` in `webapp/jobs/routes.py` (sweep 4's item): `fromisoformat` and the helper's
+  `strptime` accept different strings; five lines would become four.
+- `directory/compare.py` `_day` onto `fmt.date_str`: a one-line local helper with seven callers.
+- Hoisting the lazy `from sam import fmt` in `cli/xras/display.py`: the import is deferred on purpose.
+- `rd['items']` and `DriftItem.as_dict` onto the shared row: different keys, precision and readers.
+- Inline `--depth` styles on the Resources card: the house pattern (20 sites).
+
+**Not picked (Ben, 2026-12-01):**
+
+- [ ] `GET /api/v1/users/` returns `total` as the page length and `?search=` skips paging;
+  `GET /api/v1/projects/?facility=` skips paging. Fixing either changes response bodies.
+- [ ] Page titles in six formats (entry 34's N7; 39 templates). Badge ink utilities the muted
+  palette overrides (entry 35; 11 tokens, 7 files). The "Loading..." card placeholder written
+  out seven times (entry 33's D1 shrank from "three blocks" to one macro's worth).
+- [ ] `reject_unknown_args` in `api/helpers.py`: Ben declined on #996 until a second endpoint
+  wants it.
+
+**Open:**
+
+- [ ] Comma-split parsers have no home (about 15 definitions); `sam-admin storage drift --facility
+  UNIV,WNA` and `accounting --reconcile-quotas --facility` match nothing on a comma, where
+  `sam-search allocations --facility` splits.
+- [ ] Each task spells its Mountain clock its own way (`_TZ`, `TZ`, `DEFAULT_TZ`, `SCHEDULE.tz`);
+  `sam.dates.SERVER_TZ` exists.
+- [ ] The staff XRAS pages print XRAS's raw unit strings (`xras_request_detail.html`,
+  `xras_resource_form.html`); decide whether staff should see the house label too.
+- [ ] `logarchive`: a container status with an empty `state` reads as started and not finished,
+  and would retry.
+- [ ] From `SAMUEL_PRESENTATION.md` section 14, still open: P0-13 (staging Terraform), unused
+  `JUPYTERHUB_API_URL`, the old cron directories, the last-seen tab versus route permission,
+  `directory_access` without `al.deleted`, the Slurm commands in the collectors guide.
+- [ ] Comments that still say the dispatcher wakes hourly (it wakes every 15 minutes):
+  `system_status/queries/task_runs.py`, `scheduling/runner.py`, `scheduling/schedules.py`,
+  `scheduling/tasks/expiration_notices.py`. Prose only; no threshold was found resting on it.
+- [ ] Flakes seen under xdist, each once (Ben, 2026-12-01: wait for a recurrence): `account_user`
+  deadlocks; `test_fstree_queries.py::TestExpiredNodeRosterHonorsMembershipWindow`;
+  `test_task_unix_group_masks.py::TestSweep::test_disagreement_...` counted two re-asserted
+  masks, the second (`zz-mask-test` on `csg`) a row another worker had committed.
+
+**Review** (pr-review, 2026-12-01, at `cebeccd9`): sound. Four picks landed: hours are opt-in
+in `parse_duration_days` (the fold had let `masks open --until 1h` mean "until tomorrow"), the
+accounting `--last` help, the card's "keys learned hourly" mode string, and a pin on the award
+audit's 503 body. Noted: `sam-admin xras --last 0d` and a malformed value are a usage error
+(exit 2) where they were an empty window and a traceback.
+
 ## Untriaged: first whole-tree inventory, 2026-10-03
 
 Surfaced by the first run of `scripts/sweep_inventory.py`. Each item belongs to an area sweep;
@@ -2703,12 +2799,12 @@ sunburst, which started on the allocations page and then moved to job history.
 - [ ] The `.ctl-w-*` filter widths (sweep 15): `audit_filters.html`, `allocations/projects.html`
   and `admin/projects.html` still size fields inline, which is why the phone rule keeps its
   `!important`.
-- [ ] `sam.dates.start_of_today()`: the `datetime.now().replace(hour=0, ...)` expression still
+- [x] (sweep 40) `sam.dates.start_of_today()`: the `datetime.now().replace(hour=0, ...)` expression still
   appears in `xras/card_routes.py`, `sam/xras/handlers/_allocations.py` and
   `sam/resources/machines.py` (sweep 4).
-- [ ] `sam.dates.parse_wire_date`: `webapp/jobs/routes.py:1104` parses its window bounds with an
+- [x] (sweep 40: dropped, the parsers differ) `sam.dates.parse_wire_date`: `webapp/jobs/routes.py:1104` parses its window bounds with an
   inline `fromisoformat` try block (sweep 4).
-- [ ] `sam.text.strip_or_none`: `samuel_roles._clean_note` is `strip_or_none(note, _NOTE_MAX)`
+- [x] (sweep 40) `sam.text.strip_or_none`: `samuel_roles._clean_note` is `strip_or_none(note, _NOTE_MAX)`
   (sweep 4).
 - [x] A guarded read of the request index (#806, `admin/account_requests_routes.py`
   `_stamp_request_numbers`): `load_requests_index()` returns `None` with no backend, but a Redis

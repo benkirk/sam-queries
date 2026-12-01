@@ -37,11 +37,11 @@ Loaded with any test. Run commands, outbound-closed and isolation are in the roo
 **The `system_status` tier**: per-worker SQLite tempfile bound at
 `SQLALCHEMY_BINDS['system_status']`; schema via
 `db.create_all(bind_key='system_status')` in the session-scoped `app` fixture;
-per-test isolation via `DELETE FROM`. **Critical**: `FLASK_ACTIVE=1` is set in
-`pytest_configure` (not the fixture) because `system_status.base.StatusBase`
-resolves at import time — without it, module-level
-`from system_status import DerechoStatus` during collection binds to a
-standalone declarative_base and the bind routing never engages.
+per-test isolation via `DELETE FROM`. **Critical**: `FLASK_ACTIVE=1` is set when
+`tests/conftest.py` is imported (not in `pytest_configure` or a fixture) because
+`system_status.base.StatusBase` resolves at import time, and a directory conftest
+named on the command line imports the status models before configure runs. Without
+it they bind to a standalone declarative_base and the bind routing never engages.
 
 **Route-map parity**: `tests/unit/gates/test_route_map_parity.py` pins all dashboard
 `(endpoint, rule, methods)` triples to `tests/unit/snapshots/`; regen with

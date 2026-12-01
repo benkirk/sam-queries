@@ -495,10 +495,11 @@ def _tickets_block(db) -> Dict[str, Any]:
     """The filing selector, the mode both levers yield, a provider summary, link counts."""
     from sam.integration._config import config_str
     from sam.integration.tickets import TicketNotConfigured
+    from sam.integration.tickets.base import TASK_KINDS
     from sam.integration.tickets.registry import (PROVIDERS, provider_from_environment,
                                                   read_providers)
     selected = config_str('TICKET_PROVIDER', '') or 'mail'
-    block: Dict[str, Any] = {'selected': selected, 'error': None}
+    block: Dict[str, Any] = {'selected': selected, 'error': None, 'task_kinds': TASK_KINDS}
     try:
         filer = provider_from_environment()
     except TicketNotConfigured as exc:
@@ -509,7 +510,7 @@ def _tickets_block(db) -> Dict[str, Any]:
     if shown is not None:
         block.update(shown.summary())
     block['mode'] = ('API create, mail fallback' if filer and filer.write_configured
-                     else 'mail, keys learned hourly' if readers else 'mail only')
+                     else 'mail, keys learned by the reconcile task' if readers else 'mail only')
     try:
         from sqlalchemy import func
         from sam import ExternalTicket

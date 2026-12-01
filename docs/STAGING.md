@@ -1,5 +1,9 @@
 # Staging Environment
 
+> **Retired.** The AWS (ECS/RDS) staging environment this guide describes is no longer
+> deployed. The environment in use is samuel-dev on nwc1 (`docs/README-k8s.md`,
+> `docs/plans/implemented/K8S_DEV_ENVIRONMENT.md`). Kept as a record.
+
 Guide for using the SAM Queries staging environment on AWS.
 
 ## Access

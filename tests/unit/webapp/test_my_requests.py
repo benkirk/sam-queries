@@ -405,7 +405,8 @@ class TestTheMoreForm:
         full = html.split('class="d-none d-sm-inline">')[1].split('</span>', 1)[0]
         short = html.split('class="d-sm-none">')[1].split('</span>', 1)[0]
         assert 'the suggestion covers' in full and short == '200 left · 5,000 suggested'
-        assert 'class="small text-muted text-nowrap">Core-hours</span>' in html
+        # The house label (`fmt_unit`), as on the /request receipt: XRAS sends "Core-hours".
+        assert 'class="small text-muted text-nowrap">core-hours</span>' in html
 
     @pytest.mark.parametrize('types, shown, hidden', [
         (('Extension',), 'name="end_date"', 'name="amount_530902"'),
@@ -993,8 +994,10 @@ class TestTheRenewalForm:
         campaign = html.split('name="amount_530275"')[0].rsplit('<tr', 1)[1] + html.split(
             'name="amount_530275"')[1].split('</tr>')[0]
         assert 'up to' not in campaign, 'kept, with no limit shown'
+        assert '>TiB</span>' in campaign, "XRAS's TB reads as SAM's TiB"
         html = auth_client.post(REN, data=_ren(amount_530275='40')).get_data(as_text=True)
         assert 'more than the 0 limit' not in html and 'XRAS does not offer' not in html
+        assert '40 TiB' in html, 'the review names the same unit'
 
     def test_a_seven_digit_default_fills_the_box_whole(self, auth_client, renewable,
                                                       monkeypatch):

@@ -267,6 +267,13 @@ class TestCli:
         result = CliRunner().invoke(cli, ['xras', '--award-audit', '--request', 'UXYZ0001'])
         assert result.exit_code == EXIT_ERROR
 
+    def test_an_empty_catalog_exits_error_not_every_award_unmapped(self, cli_session,
+                                                                   monkeypatch, mapped):
+        self._configure(monkeypatch, [_new('UXYZ0001', end='2099-12-31')], {})
+        result = CliRunner().invoke(cli, ['xras', '--award-audit', '--request', 'UXYZ0001'])
+        assert result.exit_code == EXIT_ERROR
+        assert 'no resource catalog' in result.output
+
     def test_a_mismatch_exits_not_found_with_the_envelope(self, cli_session, monkeypatch,
                                                          mapped):
         resource, keys = mapped

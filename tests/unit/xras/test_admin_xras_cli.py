@@ -405,18 +405,6 @@ class TestHelp:
         assert 'Applies nothing' in result.output
 
 
-class TestWindowParsing:
-    @pytest.mark.parametrize('value,expected_days', [
-        ('7d', 7), ('30', 30), ('2w', 14),
-        # Round up: '12h' means "today", and truncating to 0 days would mean
-        # "no window at all" — the opposite of what was asked.
-        ('12h', 1), ('36h', 2), ('1h', 1),
-    ])
-    def test_parse_days(self, value, expected_days):
-        from cli.xras.commands import XrasCommand
-        assert XrasCommand._parse_days(value) == expected_days
-
-
 # the account worklist, person lookup, and the two-sided mapping audit
 
 class TestAccountsMode:

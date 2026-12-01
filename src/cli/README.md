@@ -9,8 +9,8 @@ entry points (declared in `pyproject.toml [project.scripts]`):
   `allocations`, `accounting`, `contracts`, `awards`
 - **`sam-admin`** — administrative superset: `user`, `project`, `accounting`
   (charge ingest, quota reconcile), `contracts`, `cache`, `xras`, `tasks`,
-  `last-seen`, `rbac`; admin commands extend the search command classes via
-  inheritance
+  `last-seen`, `rbac`, and the verb groups `directory`, `masks` and `storage`;
+  admin commands extend the search command classes via inheritance
 
 This architecture is deliberately mirrored by the `jobhist` CLI in the
 peer **hpc-usage-queries** repo (same `Context`/`BaseCommand` shape, exit
@@ -31,7 +31,7 @@ cli/
 │   ├── directory.py          # The CLI shape of a Directory view (JSON-safe; key absent when unconfigured)
 │   ├── display_utils.py      # Shared cell formatters, stamp, styled, progress, issues_table
 │   ├── output.py             # output_json() + _SAMEncoder
-│   └── utils.py              # Exit codes, configure_logging, parse_duration_days
+│   └── utils.py              # Exit codes, configure_logging, parse_duration_days, status_session
 ├── user/                     # User commands
 │   ├── builders.py           # ORM → dict extractors (no Rich)
 │   ├── commands.py           # UserSearchCommand, UserAdminCommand, ...
@@ -52,6 +52,8 @@ cli/
 ├── tasks/                    # sam-admin tasks: the scheduled-task dispatcher
 ├── security/                 # sam-admin rbac: the samuel_role_* catalog
 ├── last_seen/                # sam-admin last-seen: the system_status sightings ledger
+├── group_masks/              # `sam-admin masks <verb>`: unix group masks (list, open, withdraw)
+├── storage/                  # `sam-admin storage <verb>`: quota drift items by state (drift)
 └── cmds/                     # Entry points
     ├── search.py             # sam-search
     └── admin.py              # sam-admin
@@ -173,8 +175,9 @@ in `core/base.py`; daily-rollup queries work without it.
   `sam-admin contracts --validate` and `project --audit-trees` use 2;
   the `sam-admin xras --validate-mapping/-opportunities/-vocabulary` checks
   and `--award-audit` use 1.
-- **Reports** exit 0, empty or not: the `sam-admin xras` boards and
-  `--repost-wait` (how long refused posts wait for the re-post that applies them).
+- **Reports** exit 0, empty or not: the `sam-admin xras` boards,
+  `--repost-wait` (how long refused posts wait for the re-post that applies them)
+  and `sam-admin storage drift`.
 
 ## Adding New Commands
 
@@ -229,7 +232,8 @@ in `core/base.py`; daily-rollup queries work without it.
 
 ## Testing
 
-CLI coverage lives in `tests/unit/cli/test_sam_search_cli.py`,
-`tests/unit/cli/test_cli_json_builders.py`, and the entry-point smoke tests
-under `tests/integration/`. See `docs/TESTING.md` for how to run the
+CLI coverage lives in `tests/unit/cli/` (one file per command family;
+`test_sam_search_cli.py` and `test_cli_json_builders.py` are the models), the
+XRAS and task commands' tests under `tests/unit/xras/` and `tests/unit/tasks/`,
+and the entry-point smoke tests under `tests/integration/`. See `docs/TESTING.md` for how to run the
 suite (isolated `mysql-test` container, xdist parallelism).

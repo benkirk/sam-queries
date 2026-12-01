@@ -33,8 +33,8 @@ helm/
 ├── templates/
 │   ├── deployment.yaml      # Webapp Deployment (gunicorn env plumbing)
 │   ├── service.yaml  ingress.yaml  pdb.yaml  configmap-capacities.yaml
-│   ├── external_secret.yaml # OpenBao-backed credentials (7 ExternalSecrets, prod/dev)
-│   ├── cronjob-tasks.yaml   # Hourly scheduled-task dispatcher (values: tasks.*)
+│   ├── external_secret.yaml # OpenBao-backed credentials (9 ExternalSecrets, prod/dev)
+│   ├── cronjob-tasks.yaml   # Scheduled-task dispatcher, every 15 min (values: tasks.*)
 │   ├── log-archiver.yaml    # Pod-log archiver: SA, Role, RoleBinding, StatefulSet + claim
 │   │                        #   (values: logArchiver.*; on in dev, off in prod)
 │   └── redis-*.yaml         # Redis cache Deployment/Service/NetworkPolicy

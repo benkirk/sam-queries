@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 
 from cli.core.base import BaseCommand
-from cli.core.utils import EXIT_ERROR, EXIT_NOT_FOUND, EXIT_SUCCESS
+from cli.core.utils import EXIT_ERROR, EXIT_NOT_FOUND, EXIT_SUCCESS, parse_duration_days
 from cli.xras import builders, display
 
 
@@ -288,8 +288,8 @@ class XrasCommand(BaseCommand):
         """XRAS awarded vs SAM allocated. 0 when every award matches, 1 on any mismatch, 2 could-not-ask."""
         from sam.integration.xras_api import (XrasApiClient, XrasSourceUnavailable,
                                               get_resources, xras_api_configured)
-        from sam.integration.xras_api.people import resource_key_map
-        from sam.queries.xras_award_audit import audit_awards, fetch_award_lines
+        from sam.queries.xras_award_audit import (audit_awards, award_resource_keys,
+                                                  fetch_award_lines)
 
         if not xras_api_configured():
             self.ctx.console.print(
@@ -299,7 +299,7 @@ class XrasCommand(BaseCommand):
         try:
             lines, complete = fetch_award_lines(XrasApiClient.from_environment(),
                                                 projcode=projcode, include_expired=bool(projcode))
-            keys = resource_key_map(get_resources())
+            keys = award_resource_keys(get_resources())
         except XrasSourceUnavailable as exc:
             self.ctx.console.print(f'[red]XRAS unavailable: {exc}[/red]')
             return EXIT_ERROR
@@ -315,7 +315,7 @@ class XrasCommand(BaseCommand):
     def _repost_wait(self, last, since, until, episodes) -> int:
         """Refusal episodes and their waits (read-only). An empty window exits 0."""
         until = until or datetime.now()
-        since = since or until - timedelta(days=self._parse_days(last or '180d'))
+        since = since or until - timedelta(days=parse_duration_days(last or '180d', '--last', hours=True))
         payload = builders.build_repost_wait(self.session, since=since, until=until,
                                              include_episodes=episodes)
         return self.emit(payload, display.display_repost_wait)
@@ -484,7 +484,7 @@ class XrasCommand(BaseCommand):
         """
         start_date = None
         if last:
-            start_date = datetime.now() - timedelta(days=self._parse_days(last))
+            start_date = datetime.now() - timedelta(days=parse_duration_days(last, '--last', hours=True))
 
         return {
             'status': list(status) or None,
@@ -494,17 +494,3 @@ class XrasCommand(BaseCommand):
             'end_date': None,
         }
 
-    @staticmethod
-    def _parse_days(value) -> int:
-        """Accept ``7d`` / ``30`` / ``12h``, matching ``sam-search accounting --last``."""
-        raw = str(value).strip().lower()
-        if raw.endswith('d'):
-            return int(raw[:-1])
-        if raw.endswith('h'):
-            # Round up: '12h' means "today", and truncating to 0 days would mean
-            # "no window at all", which is the opposite of what was asked.
-            hours = int(raw[:-1])
-            return max(1, (hours + 23) // 24)
-        if raw.endswith('w'):
-            return int(raw[:-1]) * 7
-        return int(raw)

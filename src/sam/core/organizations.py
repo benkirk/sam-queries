@@ -19,7 +19,7 @@ _MNEMONIC_SOFT_SUBS = ((re.compile(r'\s*&\s*'), ' and '),
                        (re.compile(r'\blaboratory\b'), 'lab'))
 
 
-class _MnemonicLookup(dict):
+class MnemonicLookup(dict):
     """Exact ``{casefold(description): code}`` map carrying a ``.soft`` fallback
     index only ``resolve_for_organization`` reads. A dict subclass so every
     existing caller (and ``resolve_for_institution``) still sees the exact map."""
@@ -537,7 +537,7 @@ class MnemonicCode(Base, TimestampMixin, ActiveFlagMixin, SessionMixin):
         return re.sub(r'\s+', ' ', key).strip()
 
     @classmethod
-    def build_lookup(cls, session) -> '_MnemonicLookup':
+    def build_lookup(cls, session) -> 'MnemonicLookup':
         """Active ``{casefold(description): code}`` map — one fetch for bulk
         resolution; pass to ``resolve_for_institution`` / ``resolve_for_organization``.
 
@@ -564,7 +564,7 @@ class MnemonicCode(Base, TimestampMixin, ActiveFlagMixin, SessionMixin):
                 soft[key] = mc.code
         for key in collided:
             soft.pop(key, None)
-        out = _MnemonicLookup(exact)
+        out = MnemonicLookup(exact)
         out.soft = soft
         return out
 

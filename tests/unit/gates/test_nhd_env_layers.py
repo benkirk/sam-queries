@@ -4,6 +4,7 @@ and that the merged copy (it can hold writer secrets) is removed however the run
 A fake `apptainer` first on PATH prints its --env args and the merged file, so no image is needed.
 """
 
+import contextlib
 import os
 import signal
 import subprocess
@@ -167,15 +168,17 @@ class TestMergedCopyRemoved:
         assert p.stderr.readline().strip() == 'READY'
         assert len(_leftovers(lane)) == 1
         os.killpg(p.pid, sig)
-        # Flaky only under whole-suite load (docs/plans/NHD_ENV_LAYERS_SIGNAL_FLAKE.md): the
-        # message carries what the next failure needs to tell a lost trap from a held pipe.
+        # Wait on the lane itself, not on its pipes: a signal landing as the fake forks its
+        # `sleep` can miss that child, which then holds stdout open for FAKE_SLEEP seconds.
         try:
-            _out, err = p.communicate(timeout=20)
+            p.wait(timeout=20)
         except subprocess.TimeoutExpired:
-            p.kill()
+            pytest.fail(f'{sig.name}: the lane was still running after 20 s')
+        finally:
+            # ESRCH: nothing left. EPERM: macOS, when only an unreaped zombie is left.
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(p.pid, signal.SIGKILL)       # the lane, or a `sleep` it orphaned
             _out, err = p.communicate()
-            pytest.fail(f'{sig.name}: the lane was still running after 20 s, so a child kept '
-                        f'the pipes open; stderr tail: {err[-500:]!r}')
         deadline = time.monotonic() + 5
         while _leftovers(lane) and time.monotonic() < deadline:
             time.sleep(0.05)

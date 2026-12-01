@@ -123,7 +123,9 @@ class TestNotFoundAndUnavailable:
                                                               no_catalog_cache):
         with _patched(_client(catalog=[])):
             resp = auth_client.get(URL.format(active_project.projcode))
-        assert resp.status_code == 503 and resp.get_json()['reason'] == 'no_resource_catalog'
+        # The text comes from NoResourceCatalog: pin the whole body, not only the reason.
+        assert resp.status_code == 503 and resp.get_json() == {
+            'error': 'XRAS returned no resource catalog', 'reason': 'no_resource_catalog'}
 
 
 @pytest.fixture

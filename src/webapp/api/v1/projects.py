@@ -167,7 +167,7 @@ def list_projects():
     else:
         query = db.session.query(Project)
         if active is not None:
-            query = query.filter(Project.active == active)
+            query = query.filter(Project.is_active if active else ~Project.is_active)
         if facility_filter is not None:
             query = query\
                 .join(AllocationType, Project.allocation_type_id == AllocationType.allocation_type_id)\

@@ -8,8 +8,9 @@ Configuration dashboard). Gated on ``Permission.SYSTEM_ADMIN``.
   POST /api/v1/admin/cache/refresh              — clear every cache
   POST /api/v1/admin/cache/refresh?category=X   — clear one category
 
-``category`` is one of ``flask|chart|usage|scans`` and is passed straight
-through to the caching facade's ``clear()``.
+``category`` is one of the caching facade's ``categories``
+(``flask|chart|usage|read_model|scans|jobs|awards|xras_api``), passed straight
+through to its ``clear()``.
 
 Response format::
 
@@ -53,7 +54,7 @@ def refresh_cache():
     Invalidate caches, optionally scoped to a single category.
 
     Query params:
-        category: one of ``flask|chart|usage|scans|jobs``. Omit to clear all.
+        category: one of the facade's ``categories`` (above). Omit to clear all.
 
     Returns:
         JSON ``{"status": "ok", "cleared": {category: count_cleared}}``.

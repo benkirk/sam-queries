@@ -19,7 +19,7 @@ Scope follows the disk page's selection:
   * ``?scope=<projcode>`` re-roots to a child project — hits the plugin's
     pre-computed whole-collection-root fast path (5-10s).
   * ``?fileset=<path>`` drills into a single fileset — the inherently slow
-    on-the-fly scan (30-200s); the template lazy-loads + shows a spinner.
+    on-the-fly scan (timings: ``cache.py``); the template lazy-loads + shows a spinner.
 
 ``?resource=`` carries the disk resource being viewed (Campaign_Store
 today). Like ``jobs_fragment``, a plugin/DB hiccup degrades to an inline

@@ -1403,7 +1403,7 @@ branch and PR against `staging`. Tick an item once its fix merges, and note the 
     that poller's bucket.
 
   `RATE_LIMITING.md` § Where each tier gets applied records it.
-- [ ] **Stale security docs** (found 2026-10-02, Appendix D):
+- [x] **Stale security docs** (found 2026-10-02, Appendix D):
   - ~~`RATE_LIMITING.md`: ProxyFix "gives the real client IP"; the OIDC callback is on
     AUTH_LOGIN, not ANON.~~ Corrected 2026-11-26, with the IP measured on Traefik.
   - `PRODUCTION_IMPROVEMENTS.md:38`: "`/database/` → 404", but the read-only browser is mounted
@@ -1412,6 +1412,7 @@ branch and PR against `staging`. Tick an item once its fix merges, and note the 
   - The `update-vendored-assets` skill says htmx 2.0.4 (it is 2.0.10).
   - The `run.py:173` comment calls the exempt routes "Basic-auth M2M", but 7 also take a
     session.
+  Sweep 40 (2026-12-01): the phase-B list notes P0-5/6 as fixed (P0-10 is still open), the skill says htmx 2.0.10, and the `run.py` comment is corrected. The `/database/` line stays: it records that day's probe.
 - [ ] **NRIT opens not otherwise tracked:**
   - P0-7, collectors write zeros on failure;
   - P0-8, no collector alerting;
@@ -1438,7 +1439,7 @@ branch and PR against `staging`. Tick an item once its fix merges, and note the 
     `_flush_view_cache`).
 
   Measure each with the request split across a deploy.
-- [ ] **Stale perf docs and comments** (found 2026-10-02, Appendix C):
+- [x] **Stale perf docs and comments** (found 2026-10-02, Appendix C):
   - `REDIS_CACHE_PREFIXES.md` says the jobs TTL is 6 h; the code says 30 min.
   - `redis_chart.py:20` says 600 s "mirrors CACHE_DEFAULT_TIMEOUT", which is 300.
   - `docs/TESTING.md`'s perf section lists 3 files and old counts (there are 6 files, 57
@@ -1450,6 +1451,7 @@ branch and PR against `staging`. Tick an item once its fix merges, and note the 
     prod after-number since #492.
   - The admin cache-refresh docs list 5 categories; the code accepts 7 (`awards`,
     `xras_api`).
+  Sweep 40 (2026-12-01): all corrected except the two deck files (the deck branch) and the watch skill's 6.9 s figure, which stays until prod is measured; its "active investigation" wording is gone. The cache categories are eight (`read_model` too), and the perf tier collects 87 tests.
 
 - [ ] **The new API dialect isn't uniform yet** (found 2026-10-02, Appendix B).
   - There is no shared pagination helper; only projects and users page.
@@ -1460,6 +1462,7 @@ branch and PR against `staging`. Tick an item once its fix merges, and note the 
   - There is no OpenAPI.
   - `HTMX_API_READINESS.md:180` still says keys skip the permission check, which is false
     under `RBAC_SOURCE=db`.
+  Sweep 40 (2026-12-01): `list_projects` uses `Project.is_active`, and `HTMX_API_READINESS.md` states the key rule per `RBAC_SOURCE`. Pagination and `total` are unchanged: fixing them changes response bodies, which Ben did not pick.
 - [ ] **Mobile gauge collapse.** On Resource Usage Details at phone width, the Rolling
   Consumption Rate gauge collapses to a sliver, and its axis labels overlap ("200%0%").
   Template: `src/webapp/templates/dashboards/user/fragments/rolling_rate_htmx.html`. Found
@@ -1473,14 +1476,18 @@ branch and PR against `staging`. Tick an item once its fix merges, and note the 
   "system_status:main"`, `src/system_status/cli.py`) is slated for removal (Ben, 2026-09-29).
   Once it goes, Part 1's "3 command-line tools" becomes 2: update `clis.count` in
   `_variables.yml`.
-- [ ] **The name in `CLAUDE.md`.** It says "System for Allocation Management"; the app header and
+- [x] **The name in `CLAUDE.md`.** It says "System for Allocation Management"; the app header and
   Ben's decks say "Systems Accounting Manager".
-- [ ] **`helm/README.md` is stale.** It calls the task dispatcher "hourly" (it runs every 15
+  Sweep 40 (2026-12-01): fixed.
+- [x] **`helm/README.md` is stale.** It calls the task dispatcher "hourly" (it runs every 15
   minutes) and lists "7 ExternalSecrets" (prod has 9).
+  Sweep 40 (2026-12-01): fixed.
 - [ ] **`docs/apis/HPC_DATA_COLLECTORS_GUIDE.md` is stale.** Its base URL is `sam.ucar.edu`, and
   it shows Slurm commands.
-- [ ] **`docs/STAGING.md`** describes the retired AWS ECS/RDS staging; mark it retired or
+  Sweep 40 (2026-12-01): the base URL is fixed; the Slurm commands remain.
+- [x] **`docs/STAGING.md`** describes the retired AWS ECS/RDS staging; mark it retired or
   fold it into history.
+  Sweep 40 (2026-12-01): marked retired.
 - [x] **Framework: `Make.common` doesn't track `images/*`.** #10 made `_*.qmd` and `data/*`
   prerequisites, but a replaced image still skipped the render until a `touch`. Fixed in
   **framework PR #11** (merged 2026-09-30), which also adds this session's gotchas to the framework's CLAUDE.md.
@@ -1518,24 +1525,30 @@ branch and PR against `staging`. Tick an item once its fix merges, and note the 
     dropping `screenshots.lua` and the `shot-link` divs), rebased after the merges. It builds
     19/18/41 slides with 6 pptx captions, no HTML overflow, and exact mermaid labels. Pushed as
     `samuel`; framework #16 is the living draft PR.
-- [ ] **CLAUDE.md: the charge-summary description is stale.** It names four tables and routes
+- [x] **CLAUDE.md: the charge-summary description is stale.** It names four tables and routes
   HPC/DAV to comp + dav; `calculator.py` routes by `activity_type` over five (hpc included).
+  Sweep 40 (2026-12-01): found already fixed ("one statement per charge table, routed by `activity_type`").
 - [ ] **Access-branch nuances to verify** (found researching Part 2): `directory_access`'s SQL
   has no `al.deleted` filter while `project_access` filters it, and both use `end_date > cutoff`,
   so an open-ended (NULL `end_date`) allocation never qualifies. Check against legacy before
   calling either a bug.
-- [ ] **`src/webapp/disk_scans/session.py:71` docstring** says Destor maps to `desc1`; config
+- [x] **`src/webapp/disk_scans/session.py:71` docstring** says Destor maps to `desc1`; config
   and helm say `destor`.
+  Sweep 40 (2026-12-01): fixed, with two sibling comments.
 - [ ] **`scripts/cron/accounting/` and `collectors/cron_scripts/`** still exist, unmarked; the
   `ncar-hpc-deploy` lanes replaced them (prod's install removes the crontab entries).
 - [ ] **`docs/plans/implemented/CHARGING_INGEST.md`** still says job data arrives "via a SQLite
   database".
-- [ ] **`docs/CIRRUS_PUBLISHING.md:28`** says the workflow "has four jobs"; its table lists five.
-- [ ] **`docs/xras/incoming/XRAS_CUTOVER_RUNBOOK.md:176`** still says XRAS posts to legacy's URL
+- [x] **`docs/CIRRUS_PUBLISHING.md:28`** says the workflow "has four jobs"; its table lists five.
+  Sweep 40 (2026-12-01): fixed.
+- [x] **`docs/xras/incoming/XRAS_CUTOVER_RUNBOOK.md:176`** still says XRAS posts to legacy's URL
   (repointed 2026-08-24).
-- [ ] **helm comments** call `account_requests_reconcile` "hourly"; it runs every 15 minutes.
-- [ ] **`docs/plans/implemented/POSTGRES_MIGRATION.md`** still marks Stage 5 (samuel-dev on
+  Sweep 40 (2026-12-01): fixed.
+- [x] **helm comments** call `account_requests_reconcile` "hourly"; it runs every 15 minutes.
+  Sweep 40 (2026-12-01): the ticket pass runs with every reconcile and re-reads an open ticket about hourly; the comments, `learn.py` and `.env.example` say so.
+- [x] **`docs/plans/implemented/POSTGRES_MIGRATION.md`** still marks Stage 5 (samuel-dev on
   `sam_dev`) "IN PROGRESS"; it shipped.
+  Sweep 40 (2026-12-01): fixed.
 - [ ] **`docs/plans/implemented/CNPG_ROLL_RESILIENCE.md`** says #115's 65Gi is kept; #118 set
   64Gi back.
 - [ ] **`JUPYTERHUB_API_URL`** is set in helm, but nothing in `src/` reads it.
@@ -1543,8 +1556,9 @@ branch and PR against `staging`. Tick an item once its fix merges, and note the 
   `disk_quota` as a sixth legacy-shaped one. Part 1's wording is right; Part 4 says six shapes.
 - [ ] **Disk-scan histograms keep a GiB axis for tiny totals.** A user with 48 KiB sees a `1e-5`
   axis offset instead of KiB (My Data, Access history and File sizes). Found 2026-10-03.
-- [ ] **Two comments disagree on the sub-path scan time:** 30–120 s
+- [x] **Two comments disagree on the sub-path scan time:** 30–120 s
   (`src/webapp/disk_scans/cache.py:9-11`) and 30–200 s (`src/webapp/disk_scans/routes.py:19-22`).
+  Sweep 40 (2026-12-01): the timing is stated once, in `cache.py`.
 - [x] **Framework: pptx drops a † footnote that follows a table.** Fixed 2026-10-03 by
   quarto-docs-framework#26 (the pin moved here). It was any text after a table or image, not just
   footnotes. The text never reaches the
@@ -1553,23 +1567,28 @@ branch and PR against `staging`. Tick an item once its fix merges, and note the 
   keep the footnotes. The slide count doesn't change, so `make qa` can't see it. Suspect
   `single-body.lua`'s one-column wrapper, or pandoc's pptx writer, dropping the paragraph after a
   table inside a column. Found 2026-10-03; fix in quarto-docs-framework, then move the pin.
-- [ ] **CLAUDE.md says the template editor edits "30 shipped files".** There are 39 files in
+- [x] **CLAUDE.md says the template editor edits "30 shipped files".** There are 39 files in
   `src/sam/notify/templates`, 6 of them underscore partials, so 33 are editable
   (`src/sam/notify/render.py:54-63`).
-- [ ] **CLAUDE.md calls the tab "Admin → Accounts"**; it is labelled "Account Requests"
+  Sweep 40 (2026-12-01): the count is gone from `.claude/rules/notify-and-tasks.md` (it had moved there and read 37 for 38).
+- [x] **CLAUDE.md calls the tab "Admin → Accounts"**; it is labelled "Account Requests"
   (`templates/dashboards/admin/base_admin.html:40`).
+  Sweep 40 (2026-12-01): fixed in `.claude/rules/account-requests.md`, where the line now lives.
 - [ ] **Last seen: the route admits a facility-scoped VIEW_USERS grant, but the tab needs a plain
   one** (`last_seen_routes.py:60-62` vs `base_admin_users.html:12-13`). A facility manager can open
   the URL but never sees the tab.
-- [ ] **ExporterRegistry is claimed but absent in SAM.** `CLAUDE.md` ("Same `ExporterRegistry`
+- [x] **ExporterRegistry is claimed but absent in SAM.** `CLAUDE.md` ("Same `ExporterRegistry`
   interface") and `src/cli/README.md:15` say SAM has one; only `jobhist` does. SAM prints rich or
   json (`search.py:45-46`; `CONTRACTS_CONSOLIDATION.md:120-121` already noted it).
-- [ ] **`src/cli/README.md` is stale.** Its tree (`:22-42`) misses `xras/`, `tasks/`,
+  Sweep 40 (2026-12-01): found already fixed.
+- [x] **`src/cli/README.md` is stale.** Its tree (`:22-42`) misses `xras/`, `tasks/`,
   `security/`, `last_seen/` and `notifications/`, and lists a `templates/` that isn't there. Its
   test list (`:187-190`) names 2 of 17 files.
+  Sweep 40 (2026-12-01): fixed.
 - [ ] **CLI exit-code loose ends:** `EXIT_KEYBOARD_INTERRUPT=130` is defined
   (`src/cli/core/utils.py:10`) but unused. `sam-admin accounting` usage errors exit 1
   (`admin.py:422,429`), which means "not found" elsewhere.
+  Sweep 40 (2026-12-01): the accounting usage errors already exit 2; `EXIT_KEYBOARD_INTERRUPT` is still unused.
 - [ ] **No test keeps the CLI conventions in lockstep with `jobhist`,** although CLAUDE.md
   requires it.
 - [ ] **UCIE0001's title has a typo, "Wil l"** (found 2026-10-06, the production shoot). It is in

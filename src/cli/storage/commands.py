@@ -48,10 +48,7 @@ class StorageDriftCommand(BaseCommand):
 
     def _stored(self, now: datetime, only: Optional[str]):
         """One :class:`~sam.queries.storage_drift.ResourceDrift` per trusted source."""
-        from sqlalchemy.orm import Session
-
+        from cli.core.utils import status_session
         from sam.queries.storage_drift import load_all
-        from system_status.session import create_status_engine
-        engine, _ = create_status_engine()
-        with Session(engine) as s:
+        with status_session() as s:
             return load_all(self.session, s, now=now, only=only)

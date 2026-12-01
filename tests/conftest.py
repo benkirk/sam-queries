@@ -21,6 +21,11 @@ from sqlalchemy.orm import sessionmaker
 
 from _backends import current_backend, expected_failure_matches, read_expected_failures
 
+# Set at import, not in pytest_configure: `system_status.base.StatusBase` resolves at
+# import time, and a directory conftest named on the command line (tests/unit/tasks)
+# imports the status models before configure runs. Unset, they bind to a private base.
+os.environ.setdefault("FLASK_ACTIVE", "1")
+
 
 # ---- Safety allowlist -----------------------------------------------------
 #
@@ -74,13 +79,6 @@ def _verify_test_target(url) -> None:
 
 def pytest_configure(config):
     """Runs once at session start, before collection. Fail fast here."""
-    # FLASK_ACTIVE=1 must be set BEFORE any test module imports `system_status.*`,
-    # because `system_status.base.StatusBase` is resolved at import time. Without
-    # this, `StatusBase = declarative_base()` (standalone) and the status models
-    # bind to a private metadata that Flask-SQLAlchemy can't see — INSERT/UPDATE
-    # ops then fall back to the default sam bind. The Phase 4f status_session
-    # fixture relies on `StatusBase = db.Model` so the routing engages cleanly.
-    os.environ.setdefault("FLASK_ACTIVE", "1")
     os.environ.setdefault("FLASK_CONFIG", "testing")
     os.environ.setdefault("FLASK_SECRET_KEY", "test-secret-key")
 

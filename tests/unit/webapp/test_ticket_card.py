@@ -110,11 +110,24 @@ class TestConfigurationTile:
         assert 'API create, mail fallback' in section
         assert 'account: desk / type' in section and '3 / 20' in section, 'one row per kind'
 
+    def test_a_task_filed_kind_shows_no_webapp_defaults(self, auth_client, monkeypatch):
+        """Its settings live in tasks.env; this pod would print desk 3 / type 20 for it."""
+        for key, value in (('TICKET_PROVIDER', 'jira-servicedesk'), ('JIRA_ENABLED', '1'),
+                           ('JIRA_WRITE_ENABLED', '1'), ('JIRA_TOKEN', 'not-real'),
+                           ('JIRA_HPC_GROUP_COMPONENTS', 'CSG')):
+            monkeypatch.setenv(key, value)
+        html = auth_client.get(CONFIG_URL).get_data(as_text=True)
+        section = html[html.index('Help-desk tickets'):][:4000]
+        assert 'storage_quota: desk / type' not in section
+        assert 'xras_request: labels' not in section
+        assert 'xras_request, storage_quota' in section and 'filed by a scheduled task' in section
+        assert 'hpc_group: components' in section and 'account: components' not in section
+
     def test_reads_alone_learn_keys(self, auth_client, monkeypatch):
         monkeypatch.setenv('JIRA_ENABLED', '1')
         monkeypatch.setenv('JIRA_TOKEN', 'not-real')
         html = auth_client.get(CONFIG_URL).get_data(as_text=True)
-        assert 'mail, keys learned hourly' in html
+        assert 'mail, keys learned by the reconcile task' in html
 
     def test_a_typo_is_shown_not_raised(self, auth_client, monkeypatch):
         monkeypatch.setenv('TICKET_PROVIDER', 'jria')

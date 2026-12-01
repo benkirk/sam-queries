@@ -426,12 +426,18 @@ class ProductionConfig(SAMWebappConfig):
         # can confirm; an operator must then vouch for each. Legal (the k8s dev
         # posture), but never silent. /register and /request are judged separately.
         import warnings
-        on = ('1', 'true', 'yes')
-        request_served = os.getenv('XRAS_SUBMIT_ANONYMOUS_ENABLED', '0').lower() in on
+
+        from sam.integration._config import TRUE
+
+        def env_on(name):
+            """As the runtime's ``config_bool`` reads it, from the environment alone."""
+            return os.getenv(name, '0').strip().lower() in TRUE
+
+        request_served = env_on('XRAS_SUBMIT_ANONYMOUS_ENABLED')
         forms = (('/register', cls.ACCOUNT_REGISTRATION_ENABLED,
                   cls.ACCOUNT_REGISTRATION_LOGIN_REQUIRED),
                  ('/request', request_served, cls.ALLOCATION_REQUEST_LOGIN_REQUIRED))
-        mail_on = os.getenv('NOTIFY_ENABLED', '0').lower() in on
+        mail_on = env_on('NOTIFY_ENABLED')
         no_human_check = (cls.HUMAN_CHECK_PROVIDER or 'none').strip().lower() == 'none'
         for path, served, login_required in forms:
             if served and not mail_on:
@@ -468,8 +474,7 @@ class ProductionConfig(SAMWebappConfig):
         # rather than "mail the wrong people" — right, but silent. Warn so the
         # disabled state surfaces within a day rather than at the next
         # expiration round (docs/plans/implemented/NOTIFICATION_FRAMEWORK.md § 3).
-        if os.getenv('NOTIFY_ENABLED', '0').lower() not in ('1', 'true', 'yes'):
-            import warnings
+        if not mail_on:
             warnings.warn(
                 "NOTIFY_ENABLED is not set. No notification will be sent — "
                 "expiration notices and XRAS activation mail will be recorded "

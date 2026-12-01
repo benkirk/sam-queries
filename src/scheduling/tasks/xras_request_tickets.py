@@ -91,7 +91,7 @@ def plan(episode, ticket_key: Optional[str], ledger, *, until: datetime,
       description='Open and comment on NUSD tickets for XRAS requests still refused')
 def xras_request_tickets(ctx) -> TaskResult:
     from sam.integration.tickets import XRAS_REQUEST_KIND, TicketDraft
-    from sam.integration.tickets.filing import LinkTarget, file_once
+    from sam.integration.tickets.filing import LinkTarget, file_once, post_comment
     from sam.integration.tickets.queries import tickets_for
     from sam.notify import Notifier
     from sam.notify.base import Channel, Message, Recipient
@@ -173,17 +173,8 @@ def xras_request_tickets(ctx) -> TaskResult:
                        projcode=episode.projcode, dedup_key=key, requested_by=OPERATOR)
 
     def comment(episode, ticket: str, key: str, text: str) -> bool:
-        try:
-            provider.comment(ticket, text, internal=True)
-        except Exception as exc:                        # noqa: BLE001
-            ledger.record(message(episode, key), status='failed', transport=provider.name,
-                          detail=f'{type(exc).__name__}: {exc}')
-            ctx.logger.warning('request %s: comment on %s failed: %s',
-                               episode.request_id, ticket, exc)
-            return False
-        ledger.record(message(episode, key), status='sent', transport=provider.name,
-                      detail=ticket)
-        return True
+        return post_comment(provider, ledger, message(episode, key), ticket, text,
+                            label=f'request {episode.request_id}')
 
     for episode, ticket, state in plans:
         rid = episode.request_id

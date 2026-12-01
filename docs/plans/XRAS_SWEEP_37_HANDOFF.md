@@ -23,7 +23,7 @@ placeholder (below) is the first known answer. Name every other one before chang
 
 ## PR 1: the stale placeholder (behavior)
 
-`docs/plans/STALE_PLACEHOLDER_ROWS.md` is the plan, decided with Ben on 2026-11-05: drop a
+`docs/plans/implemented/STALE_PLACEHOLDER_ROWS.md` is the plan, decided with Ben on 2026-11-05: drop a
 Feed-A-only placeholder row whose citing requests are all in the index and none of whose current
 rosters names it; record `gone` as a `rejected` `merge_person` event; bound `ready_to_merge` to the
 sweep's 90-day window. Tests and the prod proof are listed there. Its first commit turns that

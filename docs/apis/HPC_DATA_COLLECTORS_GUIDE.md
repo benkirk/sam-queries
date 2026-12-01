@@ -97,7 +97,7 @@ chmod 600 ~/.sam_collector.env
 
 ### Base URL
 ```
-Production: https://sam.ucar.edu/api/v1/status/
+Production: https://samuel.k8s.ucar.edu/api/v1/status/
 Development: http://localhost:5050/api/v1/status/
 ```
 

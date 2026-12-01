@@ -25,7 +25,7 @@ The two branches carry the same chart; `samuel-dev` reads it with `helm/values-d
 
 ## The pipeline
 
-The single workflow is `.github/workflows/build-images-cirrus-deploy.yaml`. It has four jobs:
+The single workflow is `.github/workflows/build-images-cirrus-deploy.yaml`. It has five jobs:
 
 | Job | What it does | Notes |
 |---|---|---|

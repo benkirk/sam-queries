@@ -1,5 +1,5 @@
 """Reads over ``external_ticket`` and the ledger: the card's lookup and the
-hourly learn/refresh selections. SQLAlchemy only."""
+learn/refresh selections. SQLAlchemy only."""
 
 from __future__ import annotations
 

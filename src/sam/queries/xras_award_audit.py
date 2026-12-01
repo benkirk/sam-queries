@@ -15,6 +15,9 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, time
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
+from sam.integration.xras_api.base import XrasSourceUnavailable
+from sam.integration.xras_api.people import resource_key_map
+
 #: Award-side kinds that mean SAM does not hold what XRAS awarded.
 MISMATCH_KINDS = ('project_missing', 'resource_unmapped', 'allocation_missing',
                   'amount_differs', 'begin_differs', 'end_differs')
@@ -337,6 +340,17 @@ def _sam_only(project, number, held, unclaimed_ids, today) -> List[AuditRow]:
                 sam_end=alloc.end_date.date() if alloc.end_date else None,
                 allocation_id=alloc.allocation_id, sam_projcode=project.projcode))
     return rows
+
+
+class NoResourceCatalog(XrasSourceUnavailable):
+    """XRAS answered with no resource catalog: every award would read ``resource_unmapped``."""
+
+
+def award_resource_keys(catalog: Optional[List[Any]]) -> Dict[int, int]:
+    """:func:`resource_key_map` for an audit; an empty catalog is not an answer."""
+    if not catalog:
+        raise NoResourceCatalog('XRAS returned no resource catalog')
+    return resource_key_map(catalog)
 
 
 def fetch_award_lines(client, *, projcode: Optional[str] = None, include_expired: bool = False,

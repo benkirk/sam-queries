@@ -30,6 +30,7 @@ from typing import Optional, Tuple
 
 from sam.accounting.allocations import Allocation
 from sam.base import normalize_end_date
+from sam.dates import start_of_today
 from sam.projects.projects import Project
 from sam.resources.resources import Resource
 
@@ -329,7 +330,7 @@ def create_window_from_project_history(
     duplication around it is where Adjustment's ``auth_at_panel_mtg`` went missing. Two
     call sites of one function cannot drift; two copies of thirty lines can, and did.
     """
-    start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    start = start_of_today()
     end = new_allocation_end_date(project, start)
     if end is None:
         errs.report(e.all_end_dates_null_or_past(projcode))

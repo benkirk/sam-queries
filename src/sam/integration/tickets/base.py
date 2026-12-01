@@ -30,6 +30,9 @@ XRAS_REQUEST_KIND = 'xras_request'
 HPC_GROUP_KIND = 'hpc_group'
 STORAGE_QUOTA_KIND = 'storage_quota'
 KINDS: Tuple[str, ...] = (ACCOUNT_KIND, XRAS_REQUEST_KIND, HPC_GROUP_KIND, STORAGE_QUOTA_KIND)
+#: The kinds a scheduled task files: their ``JIRA_<KIND>_*`` settings sit in the task
+#: pod's env (helm ``tasks.env``), which the webapp cannot read.
+TASK_KINDS: Tuple[str, ...] = (XRAS_REQUEST_KIND, STORAGE_QUOTA_KIND)
 
 
 class TicketSourceUnavailable(Exception):

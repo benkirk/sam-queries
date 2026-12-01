@@ -23,8 +23,9 @@ doing" is an acceptable report.
 ## 1. Pick the mode
 
 - **Window.** Read everything merged since the ledger's newest end commit, or the PRs Ben names.
-  Find the range with `git log --oneline --merges <end>..origin/staging`, then read each PR body
-  and the combined diff (`git diff <end>..origin/staging`).
+  Find the range with `git log --oneline --merges <end>..origin/staging` (after a squash
+  promotion: `gh pr list --state merged --base staging`), then read each PR body and the combined
+  diff (`git diff <end>..origin/staging`). A fix-later list is a lead: check each item against the tree.
 - **Area.** One of `py`, `js`, `css`, `templates`, read across the whole tree. Start from the
   ledger's untriaged list for that area.
 
@@ -135,6 +136,8 @@ Run each pass and collect findings. The examples are real.
   the *default* configuration's path through it: a lever that ships off must not clear the
   record on its way past. Example: #773's reactivation hook cleared `users.deactivate`, the
   undo's key, whether or not `LDAPSYNC_RESTORE_ON_REACTIVATE` had restored anything (sweep 19).
+- **Another pod's environment.** A config card prints its own pod's env: a key set only in
+  `tasks.env` shows as this pod's default (sweep 40's ticket kinds). Gate the split (`TASK_KINDS`).
 - **Hosted dialogs.** A fragment is only as good as the scripts its host page loads. When a
   window puts a dashboard fragment on a page outside `dashboards/base.html` (the visitor's
   `/request` draft page hosts the My Requests review), list the `data-*` vocabularies the

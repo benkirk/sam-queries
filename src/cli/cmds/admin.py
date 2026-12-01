@@ -310,8 +310,8 @@ def contracts(ctx: Context, validate, audit_all, check_sources, limit,
               help='[comp] End date (YYYY-MM-DD, inclusive; default: yesterday)')
 @click.option('--today', 'today_flag', is_flag=True,
               help='[comp] Use today as the date')
-@click.option('--last', type=str, default=None, metavar='N[d]',
-              help='[comp] Last N days including today (e.g. --last 3d)')
+@click.option('--last', type=str, default=None, metavar='N[d|h|w|m|y]',
+              help='[comp] Last N days including today; also Nh, Nw, Nm, Ny (e.g. --last 3d)')
 # --date is shared between --comp and --disk (different semantics — see below).
 @click.option('-d', '--date', 'date_str', type=str, default=None,
               help='[comp] Specific date to import.  '
@@ -391,7 +391,7 @@ def accounting(ctx: Context, comp, disk, reconcile_quotas, resource,
          Date Selection:
            --date YYYY-MM-DD   Single specific date
            --today             Today's date
-           --last N[d]         Last N days including today
+           --last N[d]         Last N days including today (also 12h, 2w, 6m, 1y)
            --start / --end     Date range (defaults: 2024-01-01 to yesterday)
 
       2. Post disk charge summaries  (--disk)

@@ -68,7 +68,7 @@ class FsScansExtension(PluginExtension):
         time — SAM does not pass them through.
 
         The set of DISTINCT databases comes from the resource->database map
-        (Campaign_Store -> campaign, Destor -> desc1). An empty map falls back
+        (Campaign_Store -> campaign, Destor -> destor). An empty map falls back
         to the plugin's single default database (None -> ``FS_SCAN_PG_DB``),
         preserving the original single-database behavior.
         """
@@ -83,7 +83,7 @@ class FsScansExtension(PluginExtension):
         databases: Dict[str, Any] = {}
         for database in db_names:
             # A failure here means that database is unreachable/unconfigured —
-            # skip it, but keep going so one bad database (e.g. desc1 not yet
+            # skip it, but keep going so one bad database (e.g. destor not yet
             # provisioned) can't disable the rest.
             try:
                 collections = mod.list_pg_schemas(database=database)

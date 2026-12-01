@@ -6,17 +6,7 @@ Used by both sam-admin accounting (admin.py) and sam-search accounting (search.p
 import click
 from datetime import date, datetime, timedelta
 
-
-def _parse_last_spec(spec: str) -> int:
-    """Parse --last spec: '3d' or '3' -> 3."""
-    s = spec.strip().lower().rstrip('d')
-    try:
-        n = int(s)
-    except ValueError:
-        raise click.BadParameter(f"--last must be Nd or N (e.g. 3d), got: {spec!r}")
-    if n < 1:
-        raise click.BadParameter("--last N must be >= 1")
-    return n
+from cli.core.utils import parse_duration_days
 
 
 def validate_accounting_dates(
@@ -33,7 +23,7 @@ def validate_accounting_dates(
     if date_str and (start or end):
         raise click.BadParameter("Cannot use --date with --start/--end")
     if not any([date_str, start, end, today_flag, last]):
-        raise click.UsageError("Specify a date: --date, --today, --last N[d], or --start/--end")
+        raise click.UsageError("Specify a date: --date, --today, --last N[d|h|w|m|y], or --start/--end")
     for val, name in [(date_str, '--date'), (start, '--start'), (end, '--end')]:
         if val:
             try:
@@ -53,7 +43,7 @@ def resolve_accounting_dates(
     if today_flag:
         return today, today
     if last:
-        n = _parse_last_spec(last)
+        n = parse_duration_days(last, '--last', hours=True)
         return today - timedelta(days=n - 1), today
     if date_str:
         d = date.fromisoformat(date_str)
