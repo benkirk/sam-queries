@@ -220,14 +220,14 @@ def storage_quota_tickets(ctx) -> TaskResult:
         rd: Dict[str, Any] = {'source': source,
                               'report_date': report.report_date.isoformat() if report else None}
         detail['resources'][name] = rd
-        if res is None or report is None or (today - report.report_date).days > sd.STALE_DAYS:
+        body = report_body(report) if report else None
+        status = sd.report_status(body, today)
+        if res is None or status.reason in ('missing', 'stale'):
             rd['stale'] = True
             failures += is_armed     # in shadow, before the lane's first upload, detail only
             ctx.logger.warning('%s: no %s report within %d days', name, source, sd.STALE_DAYS)
             continue
-        body = report_body(report)
-        if body.get('facilities') or body.get('projects'):
-            # A --facility/--project report omits the rest: absent items would read as fixed.
+        if status.reason == 'filtered':
             rd['partial'] = True
             failures += is_armed
             ctx.logger.warning('%s: the stored report is filtered; not used', name)

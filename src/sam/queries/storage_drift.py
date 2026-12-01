@@ -11,7 +11,7 @@ account's amount took its current value. States follow the rules table in
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Iterable, Optional
 
 from sqlalchemy.orm import Session, selectinload
@@ -69,6 +69,35 @@ class DriftItem:
         for k in ('held_since', 'end_date', 'last_end_date'):
             out[k] = out[k].isoformat() if out[k] else None
         return out
+
+
+@dataclass(frozen=True)
+class ReportStatus:
+    """What a stored report is fit for; ``reason`` is why a filer must refuse it."""
+    snapshot_date: Optional[str] = None
+    generated_at: Optional[str] = None
+    age_days: Optional[int] = None
+    stale: bool = True
+    #: The facilities and projects a ``--facility``/``--project`` report was cut to.
+    filtered: Optional[dict] = None
+    paths_verified: bool = False
+    #: ``missing``, ``stale``, ``filtered`` or ``None`` (usable).
+    reason: Optional[str] = 'missing'
+
+
+def report_status(body: Optional[dict], today: date) -> ReportStatus:
+    """The one report gate: a filtered report omits the rest, and absent items read as fixed."""
+    if body is None:
+        return ReportStatus()
+    snap = body.get('snapshot_date')
+    age = (today - datetime.fromisoformat(snap).date()).days if snap else None
+    stale = age is None or age > STALE_DAYS
+    filtered = ({'facilities': body.get('facilities') or [], 'projects': body.get('projects') or []}
+                if body.get('facilities') or body.get('projects') else None)
+    return ReportStatus(snapshot_date=snap, generated_at=body.get('generated_at'),
+                        age_days=age, stale=stale, filtered=filtered,
+                        paths_verified=bool(body.get('verified_paths')),
+                        reason='stale' if stale else 'filtered' if filtered else None)
 
 
 def shape_of(projcode: str, filesets: list[dict]) -> str:
