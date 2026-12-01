@@ -1072,6 +1072,33 @@ class TestReconcileDirectories:
         session.refresh(pd)
         assert pd.end_date is not None
 
+    @pytest.mark.parametrize('extra, written', [(['--skip-errors'], True), ([], False)])
+    def test_a_failed_reconcile_loads_only_under_skip_errors(
+        self, runner, mock_db_session, tmp_path, session, monkeypatch, extra, written,
+    ):
+        """The lane passes --skip-errors and stamps the file done on exit 2."""
+        from cli.accounting.disk_ingest import DiskIngestMixin
+        lead, project, resource = _build_campaign_store_graph(session, monkeypatch)
+        f = _write_acct(tmp_path, DISK_CHARGING_TIB_EPOCH, project.projcode,
+                        lead.username, kib=self.GIB)
+        session.commit()             # the failed reconcile rolls back to here
+        with patch.object(DiskIngestMixin, '_reconcile_directories',
+                          side_effect=RuntimeError('no grant')):
+            result = runner.invoke(cli, [
+                '--format', 'json', 'accounting', '--disk', '--resource',
+                resource.resource_name, '--user-usage', str(f),
+                '--reconcile-directories', *extra])
+        assert result.exit_code == 2, result.output
+        charged = session.query(DiskCharge).filter(
+            DiskCharge.account_id.in_([a.account_id for a in project.accounts])).count()
+        if not written:
+            assert charged == 0 and not result.stdout.strip()
+            return
+        data = json.loads(result.stdout)
+        assert data['written'] is True and data['created'] == 1
+        assert data['directories_error'] == 'RuntimeError: no grant'
+        assert 'directories' not in data and charged == 1
+
     def test_flag_is_rejected_outside_disk(self, runner, mock_db_session):
         result = runner.invoke(cli, [
             'accounting', '--comp', '--machine', 'derecho', '--reconcile-directories'])

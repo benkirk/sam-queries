@@ -6,15 +6,15 @@ each piece lands.
 ## Progress
 
 - [x] Phase 0.0 baseline: Ben refreshed local dev from prod (2026-11-30)
-- [ ] Phase 0.1 `01_link_directories.sql` written and rehearsed (counts match the report); Ben applies
-- [ ] Phase 0.2 `02_add_missing_allocations.sql` (after Ben marks the seven)
-- [ ] Phase 0.3 worksheet, then `03_accept_old_drift.sql` (after Ben marks it)
+- [x] Phase 0.1 `01_link_directories.sql`: 224 links (182 reopen, 10 rename, 32 create) applied on prod 2026-12-01, open-ended (Ben; expiry is tracked by allocations)
+- [x] Phase 0.2 `02_add_missing_allocations.sql`: 5 allocations at the current quota applied on prod 2026-12-01 (UCNN0051 as a record at its original dates); UNYU0008 left for HSG to remove, NSAP0003 Quasar deferred
+- [x] Phase 0.3 `03_accept_old_drift.sql`: 6 accepted to the quota, 13 never-used allocations ended 2026-11-30, P48500028's hap link reopened (applied on prod 2026-12-01); 11 left for Ben's manual HSG ticket
 - [x] PR B: report storage and upload endpoint, #983 (the item lifecycle column is `status`:
   pending, filed, resolved; items also carry `shape` and `prior_ticket_key`)
 - [x] PR A: lane and CLI (live Destor, facility, upload), #984
 - [x] PR C: the task, in shadow (`SAM_TASKS_STORAGE_FACILITIES=UNIV,WNA` ships here, so the
   shadow detail is what arming would file; PR D flips the lever and sets the request type)
-- [ ] PR D: arm production (needs the Jira destination from Ben)
+- [x] PR D: arm production, #993 (RC "General help" 31, label `sam-storage-quota`; prod's `accounting-disk` passes `--reconcile-directories`)
 - [ ] PR F (next, after a day's soak): the actions API for HSG, in two PRs, F0 (one drift
   read) then F; plan: `docs/plans/STORAGE_QUOTA_API_HANDOFF.md`
 - [x] PR E: `sam-admin storage drift` (`--report FILE` reads one report without the status DB)
@@ -227,9 +227,16 @@ Steps 1 and 2 land before PR D so the first digest is not padded with SAM-side g
 
 ## PR D: arm production
 
-`helm/values.yaml` only: `STORAGE_QUOTA_TICKETS_ENABLED=1`, `JIRA_STORAGE_QUOTA_*`,
-`SAM_TASKS_STORAGE_FACILITIES=UNIV,WNA`. The first armed run files the backlog digest
-(about 28 UNIV/WNA items today: 3 mismatches, 25 missing quotas).
+`helm/values.yaml`: `STORAGE_QUOTA_TICKETS_ENABLED=1`, `JIRA_STORAGE_QUOTA_*`,
+`SAM_TASKS_STORAGE_FACILITIES=UNIV,WNA`. Files on RC "General help" (request type 31, where
+HSG took the Fall CHAP filesets as RC-41124), label `sam-storage-quota`. The first armed digest
+is 9 UNIV items (2026-12-01: 6 creates, 3 adjusts; HSG's 2026-11-30 work cleared the rest of
+the 28 first counted). Disarming is the lever back to `"0"` plus the three gates that pin
+it (`test_helm_jira_levers.py`, the task test, `test-cronjob-render.sh`).
+
+Also `containers/ncar-hpc-deploy/etc/schedule`: prod's `accounting-disk` passes
+`--reconcile-directories`. It runs Quasar, Campaign_Store and Destor, each on its next
+weekly usage file; Phase 0.1 came from the quota reports and linked no Quasar path.
 
 ## PR E: visibility
 

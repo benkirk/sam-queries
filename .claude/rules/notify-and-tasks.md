@@ -145,8 +145,8 @@ filing and stamped with the key after; a crash in between is recovered by `find(
 Keys `storage_quota:<resource_id>:{<YYYYMMDD>:open,<ticket>:added:<tag>,<ticket>:matched:<tag>,<ticket>:complete:<items held>}`,
 `<tag>` the first 16 hex of the sha1 of the sorted `account@target` pairs (dedup_key is 128 characters).
 ⚠️ **The CronJob's second ticket writer**: prod's `tasks.env` already arms Jira writes, so
-`STORAGE_QUOTA_TICKETS_ENABLED` (`"0"` in both envs, pinned by `test_helm_jira_levers.py`) is
-all that keeps it in shadow; arming without `JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID` raises, and
+`STORAGE_QUOTA_TICKETS_ENABLED` (prod `"1"` on RC "General help" 31, dev `"0"`, pinned by
+`test_helm_jira_levers.py`) alone returns it to shadow; arming without `JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID` raises, and
 a digest past `SAM_TASKS_STORAGE_TICKET_MAX_ITEMS` (60) raises before filing. Armed, a missing,
 filtered or over-three-day-old report (by `report_date`, the lane's clock) fails that resource; in
 shadow it is detail only, so no Job fails before the lane's first upload. Plan:

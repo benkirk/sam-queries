@@ -91,7 +91,7 @@ takes schedule rows plus one cron line per host.
 |---|---|---|
 | `rapid` (*/5) | collectors, `jobhist-sync rapid` | collectors |
 | `hourly` | `accounting-comp --last 2d`; casper: `quota-reconcile`, `quota-upload` | same |
-| `daily` (01:07) | `jobhist-sync daily`, `accounting-comp --last 7d`, `accounting-disk` | the last two |
+| `daily` (01:07) | `jobhist-sync daily`, `accounting-comp --last 7d`, `accounting-disk` (prod adds `--reconcile-directories`) | the last two |
 | `weekly` (Sat) | `jobhist-sync weekly` | none |
 
 - A failed step does not stop the tick. The tick exits with the worst step's
