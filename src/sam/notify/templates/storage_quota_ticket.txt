@@ -1,12 +1,22 @@
-{% if addendum %}SAM found {{ items|length }} more project{{ 's' if items|length != 1 else '' }} since this ticket opened whose {{ resource }} quota{{ 's' if items|length != 1 else '' }} no longer match{{ 'es' if items|length == 1 else '' }} SAM's allocation; please set each quota to SAM's amount.{% else %}SAM's {{ resource }} allocations no longer match the filesystem quotas for the {{ items|length }} project{{ 's' if items|length != 1 else '' }} below. Each SAM amount changed in the last 90 days; please set each quota to SAM's amount.{% endif %}
-
-Report: {{ report_date }}{% if snapshot_date %} (quotas read {{ snapshot_date }}){% endif %}
-{% for i in items %}
-{{ i.projcode }} ({{ i.facility or 'no facility' }}){% if i.lead %}, lead {{ i.lead }}{% endif %}
-  SAM:   {{ i.sam_tib|fmt_amount }} TiB, changed {{ i.changed or 'unknown' }}{% if i.comment %} ("{{ i.comment }}"){% endif %}{% if i.end_date %}, allocation ends {{ i.end_date }}{% endif %}
-{% if i.category == 'allocation_without_quota' %}  Quota: none found{% else %}  Quota: {{ i.quota_tib|fmt_amount }} TiB{% endif %}
-{% if i.shape == 'subtree' %}  The allocation covers these filesets together; split the {{ i.sam_tib|fmt_amount }} TiB among them as the project directs:
-{% endif %}{% for f in i.filesets %}  - {{ f.path or 'no path' }}{% if f.limit_tib is not none %}: {{ f.limit_tib|fmt_amount }} TiB{% endif %}{% if f.projcode and f.projcode != i.projcode %} ({{ f.projcode }}){% endif %}
-{% endfor %}{% if i.prior_ticket %}  Asked before on {{ i.prior_ticket }}.
-{% endif %}{% endfor %}
-Filed by the NSF NCAR Systems Accounting Manager. SAM comments here as each quota comes to match, and when every item is complete.
+{% set create = items|selectattr('category', 'equalto', 'allocation_without_quota')|list -%}
+{% set adjust = items|rejectattr('category', 'equalto', 'allocation_without_quota')|rejectattr('shape', 'equalto', 'subtree')|list -%}
+{% set split = items|selectattr('shape', 'equalto', 'subtree')|list -%}
+{% if addendum %}{noformat}
+SAM found {{ items|length }} more {{ resource }} quota change{{ 's' if items|length != 1 else '' }} since this ticket opened.{% else %}SAM's {{ resource }} allocations need {{ items|length }} quota change{{ 's' if items|length != 1 else '' }}.{% endif %}
+Each SAM amount changed in the last 90 days; please set each quota to SAM's amount.
+Quotas read {{ snapshot_date or report_date }}.
+{% if create %}
+CREATE  {{ create|length }} project{{ 's' if create|length != 1 else '' }} with no fileset yet
+  {{ '%-10s %9s  %-8s %-10s %-12s %s'|format('Project', 'TiB', 'Facility', 'Lead', 'Allocated', 'Ends') }}
+{% for i in create %}  {{ '%-10s %9s  %-8s %-10s %-12s %s'|format(i.projcode, i.sam_tib|fmt_amount, i.facility or '-', i.lead or '-', i.changed or '-', i.end_date or '-') }}{% if i.prior_ticket %}  asked before on {{ i.prior_ticket }}{% endif %}
+{% endfor %}{% endif %}{% if adjust %}
+ADJUST  {{ adjust|length }} quota{{ 's differ' if adjust|length != 1 else ' differs' }} from SAM
+  {{ '%-10s %9s %9s  %-8s %-10s %-12s %s'|format('Project', 'Now TiB', 'Set TiB', 'Facility', 'Lead', 'Changed', 'Fileset') }}
+{% for i in adjust %}  {{ '%-10s %9s %9s  %-8s %-10s %-12s %s'|format(i.projcode, i.quota_tib|fmt_amount, i.sam_tib|fmt_amount, i.facility or '-', i.lead or '-', i.changed or '-', i.filesets|map(attribute='path')|map('default', 'no path', true)|join(', ')) }}{% if i.comment %}  "{{ i.comment }}"{% endif %}{% if i.prior_ticket %}  asked before on {{ i.prior_ticket }}{% endif %}
+{% endfor %}{% endif %}{% if split %}
+SPLIT  {{ split|length }} allocation{{ 's' if split|length != 1 else '' }} covering several projects' filesets: set the total, split as the project directs
+{% for i in split %}  {{ '%-10s %9s -> %s TiB total'|format(i.projcode, i.quota_tib|fmt_amount, i.sam_tib|fmt_amount) }}  ({{ i.facility or 'no facility' }}{% if i.lead %}, lead {{ i.lead }}{% endif %}, changed {{ i.changed or 'unknown' }}){% if i.prior_ticket %}  asked before on {{ i.prior_ticket }}{% endif %}
+{% for f in i.filesets %}      {{ '%9s  %s'|format(f.limit_tib|fmt_amount if f.limit_tib is not none else '-', f.path or 'no path') }}{% if f.projcode and f.projcode != i.projcode %}  ({{ f.projcode }}){% endif %}
+{% endfor %}{% endfor %}{% endif %}
+Filed by the NSF NCAR Systems Accounting Manager. SAM comments here as each quota comes to match, and when every item is complete.{% if addendum %}
+{noformat}{% endif %}

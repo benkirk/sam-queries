@@ -316,7 +316,10 @@ class TestTheTask:
         result = TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=1)))
         assert len(provider.created) == 1
         [(key, text, internal)] = provider.comments[noted:]
-        assert key == 'FAKE-1' and internal and 'more project' in text
+        assert key == 'FAKE-1' and internal and 'quota change since this ticket opened' in text
+        # A comment is not wrapped by the provider, so the addendum carries its own fixed width.
+        assert text.startswith('{noformat}') and text.rstrip().endswith('{noformat}')
+        assert 'CREATE  1 project with no fileset yet' in text
         assert b.account.project.projcode in text and a.account.project.projcode not in text
         assert {(r.account_id, r.ticket_key, r.status) for r in _rows(status_session)} == {
             (a.account_id, 'FAKE-1', 'filed'), (b.account_id, 'FAKE-1', 'filed')}
@@ -366,7 +369,7 @@ class TestTheTask:
             TASKS[NAME].fn(ctx(when=OCC + later))
         assert len(provider.created) == 1
         assert [(r.status, r.ticket_key) for r in _rows(status_session)] == [('filed', 'FAKE-1')]
-        assert not any('more project' in t for _, t, _ in provider.comments)
+        assert not any('quota change since this ticket opened' in t for _, t, _ in provider.comments)
 
     def test_a_failed_comment_keeps_rows_open_and_retries(
             self, session, status_session, resource, ctx, provider, monkeypatch):
@@ -403,7 +406,7 @@ class TestTheTask:
         TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=3)))
         texts = [t for _, t, _ in provider.comments]
         closes = [i for i, t in enumerate(texts) if 'may close' in t]
-        adds = [i for i, t in enumerate(texts) if 'more project' in t]
+        adds = [i for i, t in enumerate(texts) if 'quota change since this ticket opened' in t]
         assert len(closes) == 2 and closes[0] < adds[0] < closes[1]
 
     def test_a_superseded_target_is_added_without_may_close(
@@ -417,7 +420,7 @@ class TestTheTask:
         TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=1)))
         texts = [t for _, t, _ in provider.comments]
         assert any('changed from 10 TiB' in t for t in texts)
-        assert any('more project' in t for t in texts)
+        assert any('quota change since this ticket opened' in t for t in texts)
         assert not any('may close' in t for t in texts)
 
     def test_each_new_target_is_asked(self, session, status_session, resource, ctx, provider):
@@ -432,7 +435,7 @@ class TestTheTask:
             TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=hour)))
         rows = [(r.target_tib, r.status) for r in _rows(status_session)]
         assert rows == [(10, 'resolved'), (12, 'resolved'), (14, 'filed')]
-        assert sum('more project' in t for _, t, _ in provider.comments) == 2
+        assert sum('quota change since this ticket opened' in t for _, t, _ in provider.comments) == 2
 
     @pytest.mark.parametrize('kind', ['missing', 'stale', 'filtered'])
     def test_in_shadow_a_missing_stale_or_filtered_report_is_detail_only(
