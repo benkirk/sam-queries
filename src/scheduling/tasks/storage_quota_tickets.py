@@ -134,7 +134,7 @@ def storage_quota_tickets(ctx) -> TaskResult:
     from sqlalchemy.orm import Session
 
     from sam.integration.tickets import STORAGE_QUOTA_KIND, TicketDraft
-    from sam.integration.tickets.filing import LinkTarget, file_once
+    from sam.integration.tickets.filing import LinkTarget, file_once, post_comment
     from sam.notify import Notifier
     from sam.notify.base import Channel, Message, Recipient
     from sam.notify.ledger import NotificationLedger
@@ -243,16 +243,8 @@ def storage_quota_tickets(ctx) -> TaskResult:
     def comment(drift, ticket: str, key: str, text: str) -> bool:
         if ledger.already_sent(key):
             return True
-        msg = message(drift, key, f'comment on {ticket}')
-        try:
-            provider.comment(ticket, text, internal=True)
-        except Exception as exc:                        # noqa: BLE001
-            ledger.record(msg, status='failed', transport=provider.name,
-                          detail=f'{type(exc).__name__}: {exc}')
-            ctx.logger.warning('%s: comment on %s failed: %s', drift.resource, ticket, exc)
-            return False
-        ledger.record(msg, status='sent', transport=provider.name, detail=ticket)
-        return True
+        return post_comment(provider, ledger, message(drift, key, f'comment on {ticket}'),
+                            ticket, text, label=drift.resource)
 
     for drift, pending, day_key in work:
         report, plan, closed = drift.report, drift.plan, drift.closed
