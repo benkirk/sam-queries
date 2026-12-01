@@ -469,6 +469,7 @@ def merge_fulfilled_visitors(session_factory, *, operator: str,
     """
     from sam.integration.xras_api.base import XrasSourceUnavailable
     from sam.integration.xras_submission import submissions_for_registration
+    from sam.queries.account_notices import ticket_handle
     from sam.queries.account_requests import visitors_to_merge
     with session_factory() as session:
         due = visitors_to_merge(session)
@@ -490,7 +491,7 @@ def merge_fulfilled_visitors(session_factory, *, operator: str,
         outcome = merge_placeholder(
             session_factory, source_username=source, target_username=target,
             operator=operator, client=admin,
-            comment=f'SAM-AR-{request_id}: the account for a New filed at /request exists')
+            comment=f'{ticket_handle(request_id)}: the account for a New filed at /request exists')
         if outcome.succeeded:
             out['merged'].append((source, target, lines))
         else:
