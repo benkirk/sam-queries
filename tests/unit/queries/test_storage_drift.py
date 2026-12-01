@@ -242,3 +242,69 @@ class TestTheLoader:
         drift = sd.drift_from_body(session, body, now=NOW)
         assert (drift.source, drift.status.reason, len(drift.items)) == ('glade-json', None, 1)
         assert drift.open_rows == [] and drift.plan.tickets == {}
+
+
+# ---------------------------------------------------------------- hidden filesets
+
+def _expiry(projcode, days, dirs=..., limit_tib=2.0):
+    raw = {'projcode': projcode, 'facility': 'UNIV', 'path': f'/gpfs/csfs1/univ/{projcode.lower()}',
+           'limit_bytes': int(limit_tib * 1024 ** 4), 'usage_bytes': 1024 ** 4, 'files': 12,
+           'last_end_date': (NOW - timedelta(days=days)).isoformat()}
+    if dirs is not ...:
+        raw['expired_dirs'] = dirs
+    return raw
+
+
+def _hidden_active(alloc, dirs=('.expired-2026-10-15',)):
+    projcode = alloc.account.project.projcode
+    return {'projcode': projcode, 'facility': 'UNIV', 'path': f'/gpfs/csfs1/univ/{projcode.lower()}',
+            'limit_bytes': 1024 ** 4, 'usage_bytes': 1024 ** 4 // 2, 'files': 5,
+            'expired_dirs': list(dirs), 'allocation_id': alloc.allocation_id,
+            'account_id': alloc.account_id, 'allocation_projcode': projcode}
+
+
+class TestHiddenFilesets:
+
+    def test_the_probe_answer_sets_state_and_action(self, session):
+        report = {'resource': 'R', 'categories': {'quota_after_expiry': [
+            _expiry('UHID0001', 200, ['.expired-2026-03-26', '.expired-2026-10-15', '.expired-x']),
+            _expiry('UHID0002', 30, ['.expired-2026-10-15']),
+            _expiry('UPLN0001', 200, []),
+            _expiry('UUNR0001', 200, None),
+            _expiry('UOLD0001', 200),
+            _expiry('UGRC0001', 30, [])]}}
+        by = {i.projcode: i for i in sd.derive(session, report, now=NOW)}
+        assert {p: (i.state, i.hidden, i.action) for p, i in by.items()} == {
+            'UHID0001': ('hidden', True, None), 'UHID0002': ('hidden', True, None),
+            'UPLN0001': ('past_grace', False, 'expire'),
+            'UUNR0001': ('past_grace', None, None), 'UOLD0001': ('past_grace', None, None),
+            'UGRC0001': ('in_grace', False, None)}
+        assert by['UHID0001'].hidden_on == date(2026, 10, 15)
+        assert (by['UPLN0001'].usage_tib, by['UPLN0001'].files) == (1.0, 12)
+        assert by['UHID0001'].as_dict()['hidden_on'] == '2026-10-15'
+
+    def test_an_active_projects_hidden_fileset_is_restore(self, session, resource):
+        alloc = _missing_quota(session, resource, amount=10)
+        [item] = sd.derive(session, {'resource': 'R', 'categories': {
+            'hidden_while_active': [_hidden_active(alloc)]}}, now=NOW)
+        assert (item.state, item.action, item.target_tib) == ('hidden_active', 'restore', 10.0)
+        assert (item.account_id, item.lead) == (alloc.account_id,
+                                                alloc.account.project.lead.username)
+        assert (item.hidden, item.hidden_on, item.quota_tib) == (True, date(2026, 10, 15), 1.0)
+
+    def test_an_allocation_ended_since_the_report_is_changed(self, session, resource):
+        alloc = _missing_quota(session, resource)
+        alloc.end_date = NOW - timedelta(days=1)
+        session.flush()
+        [item] = sd.derive(session, {'resource': 'R', 'categories': {
+            'hidden_while_active': [_hidden_active(alloc)]}}, now=NOW)
+        assert (item.state, item.action) == ('changed', None)
+
+    def test_hidden_items_never_reach_the_digest_plan(self, session, resource):
+        alloc = _missing_quota(session, resource)
+        items = sd.derive(session, {'resource': 'R', 'categories': {
+            'hidden_while_active': [_hidden_active(alloc)],
+            'quota_after_expiry': [_expiry('UPLN0001', 200, [])]}}, now=NOW)
+        plan = sd.plan_resource(items, [], closed_tickets=set(), matched_projcodes=set(),
+                                scope=frozenset())
+        assert plan.file == []

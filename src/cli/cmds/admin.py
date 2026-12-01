@@ -941,7 +941,8 @@ def storage():
 @click.option('--state', 'states', multiple=True,
               type=click.Choice(STATES),
               help='Only this state (repeatable): ticket = amount changed within 90 days, '
-                   'review = older, changed = SAM moved since the report')
+                   'review = older, changed = SAM moved since the report, hidden = HSG '
+                   'hid an expired fileset, hidden_active = hidden while an allocation is active')
 @click.option('--report', 'report_path', type=click.Path(exists=True, dir_okay=False),
               help='Read one quota_reconcile report file instead of the status DB')
 @verbose_option('List quotas past allocation end too')

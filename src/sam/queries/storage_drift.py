@@ -25,7 +25,7 @@ RECENT_DAYS = 90
 #: A stored report older than this (by report_date) is not acted on.
 STALE_DAYS = 3
 TICKETED = ('quota_mismatch', 'allocation_without_quota')
-STATES = ('ticket', 'review', 'in_grace', 'past_grace', 'changed')
+STATES = ('ticket', 'review', 'in_grace', 'past_grace', 'changed', 'hidden', 'hidden_active')
 #: The quota source each resource's task trusts (the lane's hourly JSON sources).
 TRUSTED_SOURCES = {'Campaign_Store': 'glade-json', 'Destor': 'desc1-json'}
 #: What is filed, and what the actions API returns by default; empty = every facility.
@@ -55,10 +55,23 @@ class DriftItem:
     last_end_date: Optional[datetime] = None
     days_since_end: Optional[int] = None
     filesets: list = field(default_factory=list)
+    usage_tib: Optional[float] = None
+    files: Optional[int] = None
+    #: The lane's probe: True, False, or None (not probed, or the root could not be read).
+    hidden: Optional[bool] = None
+    hidden_on: Optional[date] = None
+    expired_dirs: Optional[list] = None
 
     @property
     def action(self) -> Optional[str]:
-        """The digest section: ``create``, ``adjust`` or ``split``; ``None`` unless ``ticket``."""
+        """``create``/``adjust``/``split`` (the digest's sections), ``expire`` or ``restore``.
+
+        ``expire`` needs the probe's no: an unprobed or unreadable fileset is never work.
+        """
+        if self.state == 'hidden_active':
+            return 'restore'
+        if self.state == 'past_grace':
+            return 'expire' if self.hidden is False else None
         if self.state != 'ticket':
             return None
         if self.category == 'allocation_without_quota':
@@ -72,7 +85,7 @@ class DriftItem:
 
     def as_dict(self) -> dict[str, Any]:
         out = {k: v for k, v in self.__dict__.items()}
-        for k in ('held_since', 'end_date', 'last_end_date'):
+        for k in ('held_since', 'end_date', 'last_end_date', 'hidden_on'):
             out[k] = out[k].isoformat() if out[k] else None
         return out
 
@@ -197,8 +210,12 @@ def derive(session: Session, report: dict, *, now: Optional[datetime] = None) ->
     resource = report['resource']
     cats = report.get('categories', {})
     candidates = [(c, i) for c in TICKETED for i in cats.get(c, ())]
-    allocs = _allocations_by_id(session, (i.get('allocation_id') for _, i in candidates))
-    by_account = _allocations_by_account(session, (a.account_id for a in allocs.values()))
+    hidden_active = cats.get('hidden_while_active', ())
+    allocs = _allocations_by_id(session, [i.get('allocation_id') for _, i in candidates]
+                                + [i.get('allocation_id') for i in hidden_active])
+    by_account = _allocations_by_account(session, (
+        allocs[i['allocation_id']].account_id for _, i in candidates
+        if i.get('allocation_id') in allocs))
     items: list[DriftItem] = []
     for category, raw in candidates:
         alloc = allocs.get(raw.get('allocation_id'))
@@ -232,14 +249,50 @@ def derive(session: Session, report: dict, *, now: Optional[datetime] = None) ->
         ended = raw.get('last_end_date')
         ended = datetime.fromisoformat(ended) if isinstance(ended, str) else ended
         days = (now.date() - ended.date()).days if ended else None
-        items.append(DriftItem(
-            resource=resource, category='quota_after_expiry', projcode=raw['projcode'],
-            facility=raw.get('facility'), last_end_date=ended, days_since_end=days,
-            quota_tib=(raw.get('limit_bytes') or 0) / 1024 ** 4,
-            filesets=[{'path': raw.get('path'), 'projcode': raw['projcode'],
-                       'limit_tib': (raw.get('limit_bytes') or 0) / 1024 ** 4}],
-            state='in_grace' if days is not None and days <= ACCESS_GRACE_PERIOD else 'past_grace'))
+        item = _fileset_drift(resource, 'quota_after_expiry', raw)
+        item.last_end_date, item.days_since_end = ended, days
+        item.state = ('hidden' if item.hidden else
+                      'in_grace' if days is not None and days <= ACCESS_GRACE_PERIOD else 'past_grace')
+        items.append(item)
+
+    for raw in hidden_active:
+        # Re-checked live as the ticket items are: an allocation ended since the report is changed.
+        item = _fileset_drift(resource, 'hidden_while_active', raw)
+        items.append(item)
+        alloc = allocs.get(raw.get('allocation_id'))
+        if alloc is None:
+            continue
+        project = alloc.account.project
+        item.account_id, item.allocation_id = alloc.account_id, alloc.allocation_id
+        item.end_date, item.target_tib = alloc.end_date, float(alloc.amount)
+        item.lead = project.lead.username if project.lead else None
+        if alloc.is_active:
+            item.state = 'hidden_active'
     return items
+
+
+def _hidden_on(names) -> Optional[date]:
+    """The newest date in ``.expired-<YYYY-MM-DD>`` names: the day HSG hid the data."""
+    days = []
+    for name in names or ():
+        try:
+            days.append(date.fromisoformat(name[-10:]))
+        except ValueError:
+            continue
+    return max(days, default=None)
+
+
+def _fileset_drift(resource: str, category: str, raw: dict) -> DriftItem:
+    """One fileset item (expiry or hidden), with the probe's answer."""
+    tib = (raw.get('limit_bytes') or 0) / 1024 ** 4
+    dirs = raw.get('expired_dirs')
+    return DriftItem(
+        resource=resource, category=category, projcode=raw['projcode'], state='changed',
+        facility=raw.get('facility'), quota_tib=tib,
+        usage_tib=(raw.get('usage_bytes') or 0) / 1024 ** 4, files=raw.get('files'),
+        filesets=[{'path': raw.get('path'), 'projcode': raw['projcode'], 'limit_tib': tib}],
+        hidden=None if dirs is None else bool(dirs), hidden_on=_hidden_on(dirs),
+        expired_dirs=dirs)
 
 
 def summarize(items: Iterable[DriftItem]) -> dict[str, dict[str, int]]:
