@@ -60,6 +60,10 @@ Turning the archiver off never deletes the archive.
   that began on an already-finished container ran to a clean end, or the API
   answered 404 and the pod listing agrees. A read timeout (a quiet pod, 300 s)
   or a reset reconnects.
+- **A 400 on a finished container is final.** An evicted pod stays listed as
+  `Failed` while its container is gone, and the API answers 400 for its log; the
+  file is closed (an empty marker if nothing arrived). A 400 on a container still
+  starting is retried.
 - **A container that will restart is not finished.** A terminated container in
   a Deployment pod runs again; only a pod in `Succeeded`/`Failed`, a
   `restartPolicy: Never` container, or a pod that is gone is final.
@@ -102,8 +106,17 @@ same stamp: a task pod's whole JSON output shares one, and repeats lines.
 ## Size and the guard
 
 About 22k lines and 5.5 MB a day raw on prod (estimated 2026-11-26), so 90 days
-is under 1 GB before gzip on a 5 Gi volume. Measured on dev: recorded here after
-the dev soak.
+is under 1 GB before gzip on a 5 Gi volume.
+
+Measured on dev over 24 hours (2026-11-30 08:18 to 12-01 08:18 MST, lines
+stamped in that window): 1.8 MB raw, 0.6 MB from the webapp (3.2k lines) and
+1.2 MB from task Jobs (19.4k lines, one run every 15 minutes). On disk that is
+about 1.1 MB, since a finished pod's file gzips about 6 to 1. Prod runs the same
+CronJob on the same schedule, but each run prints two to three times as much
+(three paired runs on 2026-12-01: 34 to 45 KB on prod, 15 to 25 KB on dev). Its
+task share is therefore about 3 to 4 MB; plan on about 9 MB a day raw there,
+still under 1 GB in 90 days. The first start also copies the whole existing log
+of every running pod: 3.1 MB on dev, from a pod six days old.
 
 An accidentally verbose logger must not fill the disk unnoticed:
 

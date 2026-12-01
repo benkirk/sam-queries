@@ -3,7 +3,7 @@
 import pytest
 import requests
 
-from logarchive.kube import ContainerRef, KubeClient, KubeError, PodGone, StreamBroken, pod_ref
+from logarchive.kube import ContainerRef, KubeClient, KubeError, LogUnavailable, PodGone, StreamBroken, pod_ref
 
 
 class Response:
@@ -87,14 +87,20 @@ def test_a_second_401_is_an_error_not_a_loop(token):
     assert len(c.session.calls) == 2
 
 
-def test_a_404_is_pod_gone_and_other_refusals_are_plain_errors(token):
-    c = client(token, Response(status=404), Response(status=400), requests.ConnectionError('down'))
+def test_a_404_is_pod_gone_a_400_is_log_unavailable_and_others_are_plain_errors(token):
+    refused = Response(status=400)
+    refused.text = 'container "c" in pod "evicted" is terminated\n'
+    c = client(token, Response(status=404), refused, Response(status=503),
+               requests.ConnectionError('down'))
     with pytest.raises(PodGone):
         list(c.stream_log('gone', 'c'))
+    with pytest.raises(LogUnavailable) as unavailable:
+        list(c.stream_log('evicted', 'c'))
+    assert str(unavailable.value).endswith('is terminated')   # one log line, no trailing newline
     for _ in range(2):
         with pytest.raises(KubeError) as info:
             list(c.stream_log('creating', 'c'))
-        assert not isinstance(info.value, (PodGone, StreamBroken))
+        assert not isinstance(info.value, (PodGone, StreamBroken, LogUnavailable))
 
 
 def test_a_read_timeout_or_drop_mid_stream_is_stream_broken_and_closes_the_response(token):
