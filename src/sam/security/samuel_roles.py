@@ -19,6 +19,7 @@ from sam.security.permissions import Permission
 from sam.security.rbac_catalog import (SUBJECT_TYPES, CatalogError, GrantDef,
                                        RoleCatalog, RoleDef, build_catalog)
 from sam.security.rbac_defaults import DEFAULT_GRANTS, DEFAULT_ROLES
+from sam.text import strip_or_none
 
 _NAME_MAX = 40
 _SUBJECT_MAX = 35
@@ -65,7 +66,7 @@ class SamuelRole(Base, ActiveFlagMixin, SessionMixin):
         if cls.get_by_name(session, name) is not None:
             raise ValueError(f'role {name!r} already exists')
         now = when or datetime.now()
-        row = cls(name=name, description=_clean_note(description),
+        row = cls(name=name, description=strip_or_none(description, _NOTE_MAX),
                   extends_role_id=extends.samuel_role_id if extends else None,
                   created_by=by[:_USER_MAX], creation_time=now,
                   modified_by=by[:_USER_MAX], modified_time=now)
@@ -78,7 +79,7 @@ class SamuelRole(Base, ActiveFlagMixin, SessionMixin):
                active: Optional[bool] = None, when: Optional[datetime] = None) -> 'SamuelRole':
         """``extends`` is a role or ``None`` to leave it; ``clear_extends`` drops it."""
         if description is not None:
-            self.description = _clean_note(description)
+            self.description = strip_or_none(description, _NOTE_MAX)
         if clear_extends:
             self.extends_role_id = None
         elif extends is not None:
@@ -217,7 +218,7 @@ class SamuelRoleGrant(Base, SessionMixin):
         row = cls(subject_type=subject_type, subject_name=subject_name,
                   samuel_role_id=role.samuel_role_id if role else None,
                   permission=permission.value if permission else None,
-                  facility_name=facility_name, note=_clean_note(note),
+                  facility_name=facility_name, note=strip_or_none(note, _NOTE_MAX),
                   created_by=by[:_USER_MAX], creation_time=when or datetime.now())
         session.add(row)
         session.flush()
@@ -252,11 +253,6 @@ def _clean_name(name: str) -> str:
     if not name or len(name) > _NAME_MAX or not all(c.isalnum() or c in '_-' for c in name):
         raise ValueError('name is required: letters, digits, _ or -, up to 40 characters')
     return name
-
-
-def _clean_note(note) -> Optional[str]:
-    note = (note or '').strip()
-    return note[:_NOTE_MAX] if note else None
 
 
 def role_defs(session, *, active_only: bool = True) -> Dict[int, RoleDef]:
