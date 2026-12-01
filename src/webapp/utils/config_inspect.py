@@ -495,10 +495,11 @@ def _tickets_block(db) -> Dict[str, Any]:
     """The filing selector, the mode both levers yield, a provider summary, link counts."""
     from sam.integration._config import config_str
     from sam.integration.tickets import TicketNotConfigured
+    from sam.integration.tickets.base import TASK_KINDS
     from sam.integration.tickets.registry import (PROVIDERS, provider_from_environment,
                                                   read_providers)
     selected = config_str('TICKET_PROVIDER', '') or 'mail'
-    block: Dict[str, Any] = {'selected': selected, 'error': None}
+    block: Dict[str, Any] = {'selected': selected, 'error': None, 'task_kinds': TASK_KINDS}
     try:
         filer = provider_from_environment()
     except TicketNotConfigured as exc:

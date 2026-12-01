@@ -339,10 +339,15 @@
                         {{ stat('Token set', tk.token_set) }}
                         {{ stat('Base URL', tk.base_url) }}
                         {{ stat('Project', tk.project) }}
-                        {% for name, kind in (tk.kinds or {}).items() %}
+                        {# A task-filed kind's settings sit in the task pod's env: this pod would show its defaults. #}
+                        {% for name, kind in (tk.kinds or {}).items() if name not in (tk.task_kinds or ()) %}
                         {{ stat(name ~ ': desk / type', kind.service_desk ~ ' / ' ~ kind.request_type) }}
                         {{ stat(name ~ ': labels', kind.labels or '—') }}
+                        {% if kind.components %}{{ stat(name ~ ': components', kind.components) }}{% endif %}
                         {% endfor %}
+                        {% if tk.kinds and tk.task_kinds %}
+                        {{ stat(tk.task_kinds | join(', '), "filed by a scheduled task; settings in the task pod's env") }}
+                        {% endif %}
                         {% endif %}
                         {% if tk.unavailable %}
                         {{ stat('Linked tickets', 'unavailable — no external_ticket table') }}
