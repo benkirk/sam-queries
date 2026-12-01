@@ -58,3 +58,15 @@ def open_drift_rows(session: Session, resource: str) -> list[QuotaDriftItem]:
             .filter(QuotaDriftItem.resource == resource,
                     QuotaDriftItem.status.in_(('pending', 'filed')))
             .order_by(QuotaDriftItem.quota_drift_item_id).all())
+
+
+def prior_tickets(session: Session, resource: str) -> dict[int, str]:
+    """``{account_id: ticket}`` where an account's latest resolved row was superseded or its
+    ticket closed: the key a later digest names as "asked before on", whatever the day."""
+    rows = (session.query(QuotaDriftItem.account_id, QuotaDriftItem.ticket_key,
+                          QuotaDriftItem.resolution)
+            .filter(QuotaDriftItem.resource == resource, QuotaDriftItem.status == 'resolved')
+            .order_by(QuotaDriftItem.resolved_at, QuotaDriftItem.quota_drift_item_id).all())
+    latest = {account_id: (key, why) for account_id, key, why in rows}
+    return {a: key for a, (key, why) in latest.items()
+            if key and why in ('superseded', 'ticket_closed')}

@@ -244,13 +244,14 @@ class ResourcePlan:
 
 
 def plan_resource(items, open_rows, *, closed_tickets, matched_projcodes,
-                  scope: frozenset, pending=()) -> ResourcePlan:
+                  scope: frozenset, pending=(), prior=None) -> ResourcePlan:
     """Reconcile filed rows against this run's derivation and pick the new digest.
 
     ``pending`` accounts are mid-filing (a crash between create and stamp): never planned
-    again; the write phase links them by handle or drops them for the next run.
+    again; the write phase links them by handle or drops them for the next run. ``prior``
+    is the stored rows' keys (``quota_reports.prior_tickets``); this run's own resolutions win.
     """
-    plan = ResourcePlan()
+    plan = ResourcePlan(prior=dict(prior or {}))
     drifting = {i.account_id: i for i in items
                 if i.category in TICKETED and i.account_id is not None}
     covered = set(pending)
@@ -313,7 +314,8 @@ def load_resource(sam_session: Session, status_session: Session, name: str, *,
     """
     from sam.integration.tickets.queries import tickets_for
     from sam.resources.resources import Resource
-    from system_status.queries.quota_reports import latest_report, open_drift_rows, report_body
+    from system_status.queries.quota_reports import (latest_report, open_drift_rows,
+                                                     prior_tickets, report_body)
     source = TRUSTED_SOURCES[name]
     res = Resource.get_by_name(sam_session, name)
     row = latest_report(status_session, name, source)
@@ -330,7 +332,8 @@ def load_resource(sam_session: Session, status_session: Session, name: str, *,
     drift.plan = plan_resource(drift.items, [r for r in drift.open_rows if r.status == 'filed'],
                                closed_tickets=drift.closed, matched_projcodes=matched,
                                scope=scope, pending={r.account_id for r in drift.open_rows
-                                                     if r.status == 'pending'})
+                                                     if r.status == 'pending'},
+                               prior=prior_tickets(status_session, name))
     return drift
 
 

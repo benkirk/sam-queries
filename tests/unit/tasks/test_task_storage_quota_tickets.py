@@ -307,6 +307,28 @@ class TestTheTask:
         [row] = _rows(status_session)
         assert (row.account_id, row.resolution) == (a.account_id, 'ticket_closed')
 
+    def test_a_closed_days_items_name_the_old_ticket_next_day(
+            self, session, status_session, resource, ctx, provider):
+        """F5: the rows resolve on the day the ticket closes; tomorrow's digest still names it."""
+        from sam import ExternalTicket
+        a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))
+        _store(status_session, _report(resource, missing=[a]))
+        TASKS[NAME].fn(ctx())
+        session.query(ExternalTicket).filter_by(
+            entity_type=sd.ENTITY_TYPE, entity_id=resource.resource_id).one().closed_at = NOW
+        session.flush()
+        b = _alloc(session, resource, amount=4, changed=NOW - timedelta(days=1))
+        _store(status_session, _report(resource, missing=[a, b]))
+        TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=1)))
+
+        tomorrow = NOW + timedelta(days=1)
+        _store(status_session, _report(resource, missing=[a, b], day=tomorrow), day=tomorrow)
+        result = TASKS[NAME].fn(ctx(when=OCC + timedelta(days=1)))
+        rd = result.detail['resources'][resource.resource_name]
+        assert {i['projcode']: i['prior_ticket'] for i in rd['items']} == {
+            a.account.project.projcode: 'FAKE-1', b.account.project.projcode: None}
+        assert 'asked before on FAKE-1' in provider.created[1].body
+
     def test_a_crash_after_filing_never_files_again(
             self, session, status_session, resource, ctx, provider, monkeypatch):
         """F1: the pending row is recovered by its handle; its item is not planned again."""

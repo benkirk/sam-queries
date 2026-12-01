@@ -101,6 +101,12 @@ class TestThePlan:
                                 closed_tickets=set(), matched_projcodes=set(), scope=frozenset())
         assert ([r.account_id for r in plan.keep], plan.file, plan.resolve) == ([1], [], [])
 
+    def test_this_runs_prior_wins_over_the_stored_one(self):
+        plan = sd.plan_resource([_item(1, 7.0), _item(2, 5.0)], [_row(1, 5.0, ticket='RC-5')],
+                                closed_tickets=set(), matched_projcodes=set(), scope=frozenset(),
+                                prior={1: 'RC-OLD', 2: 'RC-2'})
+        assert plan.prior == {1: 'RC-5', 2: 'RC-2'}
+
     def test_tickets_name_open_keys_only(self):
         """A closed or superseded ticket is never shown as open; a mid-filing row is pending."""
         rows = [_row(1, 5.0, ticket='RC-1'), _row(2, 5.0, ticket='RC-2'),
@@ -191,6 +197,25 @@ class TestTheLoader:
             (on_closed.account_id, 'ticket_closed')]
         assert drift.plan.tickets == {on_open.account_id: 'RC-1', mid.account_id: 'pending'}
         assert {i.account_id for i in drift.plan.file} == {on_closed.account_id, new.account_id}
+
+    def test_the_prior_key_is_the_latest_resolution_when_it_was_asked_again(
+            self, session, status_session, resource):
+        from system_status.models import QuotaDriftItem
+        from system_status.queries.quota_reports import prior_tickets
+        a, b, c = (_missing_quota(session, resource) for _ in range(3))
+        for alloc, ticket, why, hours in ((a, 'RC-1', 'superseded', 1), (a, 'RC-2', 'ticket_closed', 2),
+                                          (b, 'RC-3', 'ticket_closed', 1), (b, 'RC-4', 'matched', 2),
+                                          (c, 'RC-5', 'cleared', 1)):
+            status_session.add(QuotaDriftItem(
+                resource=resource.resource_name, account_id=alloc.account_id,
+                projcode='P', category='allocation_without_quota', target_tib=1.0,
+                status='resolved', resolution=why, ticket_key=ticket, first_seen=NOW,
+                last_seen=NOW, resolved_at=NOW + timedelta(hours=hours)))
+        status_session.commit()
+        assert prior_tickets(status_session, resource.resource_name) == {a.account_id: 'RC-2'}
+        _store(status_session, resource, [a, b])
+        drift = sd.load_resource(session, status_session, resource.resource_name, now=NOW)
+        assert drift.plan.prior == {a.account_id: 'RC-2'}
 
     def test_the_scope_limits_the_plan_only(self, session, status_session, resource):
         alloc = _missing_quota(session, resource)
