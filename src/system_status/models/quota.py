@@ -89,7 +89,7 @@ class QuotaDriftItem(StatusBase, SessionMixin):
     filed_at = Column(DateTime)
     last_seen = Column(DateTime, nullable=False)
     resolved_at = Column(DateTime)
-    #: ``matched``, ``superseded`` or ``ticket_closed``.
+    #: ``matched``, ``cleared``, ``superseded`` or ``ticket_closed``.
     resolution = Column(String(16))
 
     def __str__(self):
