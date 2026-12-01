@@ -208,6 +208,7 @@ check_dev() {
   assert_contains "$logs" "storageClassName: ceph-kubepv" "the archive volume names its storage class"
   assert_contains "$logs" "whenDeleted: Retain" "removing the StatefulSet must keep the archive"
   assert_contains "$logs" "type: OnDelete" "a pin roll must not restart the archiver (it loses the old pod's last lines)"
+  assert_contains "$logs" "rollingUpdate: null" "OnDelete must clear the server-defaulted rollingUpdate, or every sync is rejected"
   assert_not_contains "$logs" "secretKeyRef" "the archiver holds no secret"
   assert_not_contains "$deploy$cron$netpol" "samuel-dev-logs" "the webapp, tasks and Redis policy never name the archiver"
 

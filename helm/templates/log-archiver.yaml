@@ -67,8 +67,11 @@ spec:
   # A pin roll must not restart the archiver: restarted with the webapp, it missed
   # the old pod's last lines (dev, 2026-11-30). A logarchive change takes effect
   # when its pod is deleted; the watch prints the image it still runs.
+  # WARNING: rollingUpdate: null is required. The server defaults partition: 0 and an apply
+  # keeps it beside OnDelete, which the API rejects (every sync failed 2026-11-30 to 12-01).
   updateStrategy:
     type: OnDelete
+    rollingUpdate: null
   selector:
     matchLabels:
       app: {{ $name }}
