@@ -6,7 +6,7 @@ on an open ticket, within ``SAM_TASKS_STORAGE_FACILITIES``, a later run that day
 new ones onto it; comments as filed items come to match and
 once a ticket may close; and resolves an item whose target changed or whose ticket closed,
 so it rejoins the next digest. ``STORAGE_QUOTA_TICKETS_ENABLED`` off, or ``--dry-run``:
-report only. A report over three days old fails that resource. Item rows
+report only. Armed, a missing, filtered or over-three-day-old report fails that resource. Item rows
 (``quota_drift_item``) commit on their own session. Plan: docs/plans/STORAGE_QUOTA_DRIFT.md.
 """
 
@@ -196,7 +196,8 @@ def storage_quota_tickets(ctx) -> TaskResult:
     now_local = to_local_naive(ctx.occurrence, _TZ)
     today = now_local.date()
     scope = facilities()
-    writing = armed() and not ctx.dry_run
+    is_armed = armed()
+    writing = is_armed and not ctx.dry_run
 
     def sam_factory():
         return new_sam_session(ctx.sam_session)
@@ -207,7 +208,7 @@ def storage_quota_tickets(ctx) -> TaskResult:
 
     ledger = NotificationLedger(sam_factory)
     notifier = Notifier(ledger=ledger)
-    detail: Dict[str, Any] = {'armed': armed(), 'writing': writing, 'facilities': sorted(scope),
+    detail: Dict[str, Any] = {'armed': is_armed, 'writing': writing, 'facilities': sorted(scope),
                               'provider': None, 'resources': {}}
     failures = 0
     work = []
@@ -219,14 +220,14 @@ def storage_quota_tickets(ctx) -> TaskResult:
         detail['resources'][name] = rd
         if res is None or report is None or (today - report.report_date).days > STALE_DAYS:
             rd['stale'] = True
-            failures += 1
+            failures += is_armed     # in shadow, before the lane's first upload, detail only
             ctx.logger.warning('%s: no %s report within %d days', name, source, STALE_DAYS)
             continue
         body = report_body(report)
         if body.get('facilities') or body.get('projects'):
             # A --facility/--project report omits the rest: absent items would read as fixed.
             rd['partial'] = True
-            failures += 1
+            failures += is_armed
             ctx.logger.warning('%s: the stored report is filtered; not used', name)
             continue
         items = sd.derive(ctx.sam_session, body, now=now_local)

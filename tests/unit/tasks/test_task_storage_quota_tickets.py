@@ -434,6 +434,22 @@ class TestTheTask:
         assert rows == [(10, 'resolved'), (12, 'resolved'), (14, 'filed')]
         assert sum('more project' in t for _, t, _ in provider.comments) == 2
 
+    @pytest.mark.parametrize('kind', ['missing', 'stale', 'filtered'])
+    def test_in_shadow_a_missing_stale_or_filtered_report_is_detail_only(
+            self, session, status_session, resource, ctx, monkeypatch, kind):
+        """F6: an unarmed run never fails a Job for want of a usable report."""
+        monkeypatch.delenv(mod.ENABLED_ENV, raising=False)
+        a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))
+        old = NOW - timedelta(days=mod.STALE_DAYS + 2)
+        if kind == 'stale':
+            _store(status_session, _report(resource, missing=[a], day=old), day=old)
+        elif kind == 'filtered':
+            _store(status_session, {**_report(resource, missing=[a]), 'facilities': ['UNIV']})
+        result = TASKS[NAME].fn(ctx())
+        rd = result.detail['resources'][resource.resource_name]
+        assert result.partial_failures == 0
+        assert rd.get('stale') or rd.get('partial')
+
     def test_a_stale_report_fails_that_resource(self, session, status_session, resource, ctx,
                                                 provider):
         a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))

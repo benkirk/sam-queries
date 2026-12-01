@@ -144,8 +144,9 @@ Keys `storage_quota:<resource_id>:{<YYYYMMDD>:open,<ticket>:added:<account@targe
 ⚠️ **The CronJob's second ticket writer**: prod's `tasks.env` already arms Jira writes, so
 `STORAGE_QUOTA_TICKETS_ENABLED` (`"0"` in both envs, pinned by `test_helm_jira_levers.py`) is
 all that keeps it in shadow; arming without `JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID` raises, and
-a digest past `SAM_TASKS_STORAGE_TICKET_MAX_ITEMS` (60) raises before filing. A report older
-than three days (by `report_date`, the lane's clock) fails that resource. Plan:
+a digest past `SAM_TASKS_STORAGE_TICKET_MAX_ITEMS` (60) raises before filing. Armed, a missing,
+filtered or over-three-day-old report (by `report_date`, the lane's clock) fails that resource; in
+shadow it is detail only, so no Job fails before the lane's first upload. Plan:
 `docs/plans/STORAGE_QUOTA_DRIFT.md`.
 
 ### The `directory_report` task
