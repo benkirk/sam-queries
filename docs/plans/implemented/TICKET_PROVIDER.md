@@ -31,6 +31,8 @@ same 11.3.11 build). Both are `deploymentType: Server`, community license, REST
 | NUSD's queue (id 38) | `project = RC AND resolution = Unresolved AND component in (NUSD)` plus open statuses |
 | Default triage | NUSD is the default triage tier: a new RC request gets component NUSD without asking |
 | CSG's queue (id 36) | same shape, `component = CSG` |
+| HSG's queue (id 39) | same shape, `component in (HDIG, HSG, SSG)` |
+| Component at create | every request type files with NUSD (two add CSG) and none exposes the field, so another queue is an issue edit after the create |
 | Request types | General help (31), **Add a user (20)**, Allocations (18), Scratch quota increase (25), Core-hours refund (22), Report failed job (35), Having a problem (28), System issue (36), Install/update HPC software (38), Feedback (19) |
 | "Add a user" fields | `summary` "User to be added" (required), `description` "Project code and contact information" (required), `attachment` "Class listing" (optional); `canRaiseOnBehalfOf: true`, `canAddRequestParticipants: true` |
 | Service Request workflow | Support wait, Customer wait (category `new`); In Progress, Pending, Escalated (`indeterminate`); Resolved, Canceled, Closed (`done`) |
@@ -339,7 +341,9 @@ is one ticket shape forever. `KINDS` in `tickets/base.py` (`('account',)`, the
 `JIRA_<KIND>_LABELS` override the unsuffixed defaults above
 (`JiraConfig.kinds`, resolved once in `from_environment`; `for_kind(name)`;
 an unknown name is a `ValueError`, which the webapp's create path turns into
-the mail fallback). A second kind (a per-roster ticket, an allocation request)
+the mail fallback). `JIRA_<KIND>_COMPONENTS` (comma-separated, no unsuffixed
+default) names the queue for a kind NUSD does not own: one best-effort edit
+after the labels, `storage_quota` to HSG being the only one set. A second kind (a per-roster ticket, an allocation request)
 is one tuple entry plus its env: the provider needs no code. Kinds are
 write-side, so the CronJob's read-only key list does not carry them. Suffixed
 vars over one JSON map because every other SAM lever is a flat key, Helm and
