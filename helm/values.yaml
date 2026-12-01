@@ -466,8 +466,8 @@ webapp:
     # Help-desk tickets (sam/integration/tickets, docs/plans/implemented/TICKET_PROVIDER.md).
     # Three fail-closed levers:
     #   JIRA_ENABLED        reads: the hourly learn/status pass and the card.
-    #   JIRA_WRITE_ENABLED  creates and comments. Never inherited by the CronJob; the
-    #                       xras_request_tickets task gets its own in tasks.env
+    #   JIRA_WRITE_ENABLED  creates and comments. Never inherited by the CronJob; its two
+    #                       ticket writers get their own in tasks.env
     #                       (docs/plans/implemented/XRAS_REQUEST_TICKETS.md § 5).
     #   TICKET_PROVIDER     the filing path: "" or "mail" = the NOTIFY_ACCOUNT_TICKET_TO
     #                       mail; "jira-servicedesk" = the JSM API, mail on any failure;
@@ -484,7 +484,8 @@ webapp:
     JIRA_PROJECT_KEY: "RC"
     # Desk / type / labels are the defaults for every ticket kind (KINDS in
     # sam/integration/tickets/base.py); JIRA_<KIND>_{SERVICE_DESK_ID,REQUEST_TYPE_ID,LABELS}
-    # overrides one kind, e.g. JIRA_ACCOUNT_REQUEST_TYPE_ID. Webapp-only: kinds are write-side.
+    # overrides one kind, e.g. JIRA_ACCOUNT_REQUEST_TYPE_ID. The CronJob forwards none of
+    # these; a task's kind is set in tasks.env.
     JIRA_SERVICE_DESK_ID: "3"
     # Desk 3 (RC) request types, read 2026-10-15 from /rest/servicedeskapi/servicedesk/3/requesttype:
     #   18 Allocations, 19 Feedback, 20 Add a user, 22 Core-hours refund, 25 Scratch quota
