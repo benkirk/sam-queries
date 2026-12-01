@@ -7,7 +7,7 @@ import pytest
 
 from logarchive import follow, store
 from logarchive.follow import Archiver, Follower
-from logarchive.kube import KubeError, PodGone, StreamBroken
+from logarchive.kube import KubeError, LogUnavailable, PodGone, StreamBroken
 
 from logarchive_fakes import FakeClient, pod, stamp
 
@@ -112,6 +112,24 @@ def test_an_api_refusal_backs_off_and_retries_without_finalizing(tmp_path, stop)
                         listings=[LIVE, LIVE, DONE])
     follower(client, tmp_path, stop).run()
     assert lines(tmp_path) == ['a'] and stop.waits == [1, 2]
+
+
+def test_a_400_on_a_finished_container_closes_its_file_without_retrying(tmp_path, stop, caplog):
+    """An evicted task pod: the listing says Failed, and the API has no container log to serve."""
+    client = FakeClient(streams=[[LogUnavailable('400 ContainerStatusUnknown')]], listings=[DONE])
+    with caplog.at_level('WARNING', logger='logarchive'):
+        follower(client, tmp_path, stop).run()
+    path = store.log_path(tmp_path, 'web', 'web-1', 'app')
+    assert store.is_finished(path) and lines(tmp_path) == []
+    assert len(client.stream_calls) == 1 and stop.waits == [] and 'closing its file' in caplog.text
+
+
+def test_a_400_on_a_live_container_backs_off_and_retries(tmp_path, stop):
+    """A container still starting answers 400 too; it is not finished, so keep trying."""
+    client = FakeClient(streams=[[LogUnavailable('400 waiting to start')], [(stamp(1), 'a')]],
+                        listings=[LIVE, DONE])
+    follower(client, tmp_path, stop).run()
+    assert lines(tmp_path) == ['a'] and stop.waits == [1]
 
 
 def test_a_failed_listing_is_not_read_as_finished(tmp_path, stop):

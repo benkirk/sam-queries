@@ -24,6 +24,10 @@ class PodGone(KubeError):
     """The pod no longer exists (404): nothing more can be fetched from it."""
 
 
+class LogUnavailable(KubeError):
+    """The API will not serve this log (400): not started yet, or its container is gone."""
+
+
 class StreamBroken(KubeError):
     """A log stream timed out or dropped mid-read. Routine: reconnect and resume."""
 
@@ -121,6 +125,10 @@ class KubeClient:
         if resp.status_code == 404:
             resp.close()
             raise PodGone(f'GET {path}: 404')
+        if resp.status_code == 400:
+            body = resp.text[:200]
+            resp.close()
+            raise LogUnavailable(f'GET {path}: 400 {body}')
         if resp.status_code != 200:
             body = resp.text[:200]
             resp.close()

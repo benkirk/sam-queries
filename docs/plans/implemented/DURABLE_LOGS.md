@@ -60,6 +60,10 @@ Turning the archiver off never deletes the archive.
   that began on an already-finished container ran to a clean end, or the API
   answered 404 and the pod listing agrees. A read timeout (a quiet pod, 300 s)
   or a reset reconnects.
+- **A 400 on a finished container is final.** An evicted pod stays listed as
+  `Failed` while its container is gone, and the API answers 400 for its log; the
+  file is closed (an empty marker if nothing arrived). A 400 on a container still
+  starting is retried.
 - **A container that will restart is not finished.** A terminated container in
   a Deployment pod runs again; only a pod in `Succeeded`/`Failed`, a
   `restartPolicy: Never` container, or a pod that is gone is final.

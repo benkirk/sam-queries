@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from logarchive import store
-from logarchive.kube import KubeError, PodGone, StreamBroken
+from logarchive.kube import KubeError, LogUnavailable, PodGone, StreamBroken
 
 log = logging.getLogger('logarchive')
 
@@ -64,6 +64,13 @@ class Follower:
                     return self._finalize()
             except StreamBroken:
                 pass   # a quiet pod's read timeout, or a dropped connection
+            except LogUnavailable as exc:
+                # An evicted pod's container is gone: a finished one never serves its log
+                # again, so close the file instead of retrying every 30 s for the Job's life.
+                if finished:
+                    log.warning('%s/%s: %s; closing its file', self.pod, self.container, exc)
+                    return self._finalize()
+                log.warning('%s/%s: %s', self.pod, self.container, exc)
             except KubeError as exc:
                 log.warning('%s/%s: %s', self.pod, self.container, exc)
             else:
