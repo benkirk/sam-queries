@@ -95,8 +95,9 @@ known profile, the same call from a human is a user-facing stall — and read
 
 **Known-slow — do NOT re-flag:** `directory_access` ~6.9s, `fstree/Casper`
 ~3s DB plus an app-side tail that amplifies under load (measured; the old "~1.7s"
-was optimistic). Both are **under active investigation** —
-`docs/plans/implemented/FSTREE_LATENCY_INVESTIGATION.md` — so don't re-diagnose from scratch;
+was optimistic). Both were investigated (the fstree tail is DB-bound and accepted while it
+holds about 4 s cold; `directory_access` has no prod figure since #492's rewrite):
+`docs/plans/implemented/FSTREE_LATENCY_INVESTIGATION.md`. So don't re-diagnose from scratch;
 flag only a *material, sustained* worsening (running >5s across several
 consecutive ticks, not one spike). The script prints this reminder under the slow
 line for exactly this reason.

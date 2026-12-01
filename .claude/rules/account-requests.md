@@ -22,7 +22,7 @@ Loaded with the account-request model, its manage layer and `/register`.
   email (`sam_merge_targets`; a `reactivation` by `xras_username`) and stamped only by
   `sam.manage.account_requests.reconcile_account_requests()`; a render never
   writes. Design + as-built record: `docs/plans/implemented/ACCOUNT_REGISTRATION.md`.
-  Surfaces: Admin → Accounts (`MANAGE_ACCOUNT_REQUESTS`), Manage Project →
+  Surfaces: Admin → Account Requests (`MANAGE_ACCOUNT_REQUESTS`), Manage Project →
   Invitations, the Pending Users column, and the anonymous creation form
   (`/register/`, `ACCOUNT_REGISTRATION_ENABLED`, off in prod). The `/register/<code>`
   event pages (`register/events.py`) ride `ACCOUNT_INVITATIONS_ENABLED` instead.

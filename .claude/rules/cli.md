@@ -62,10 +62,11 @@ sam-admin project SCSG0001 --validate ; sam-admin project SCSG0001 --reconcile  
 sam-admin project --reconcile-lead-admin --all --dry-run   # bulk, active resources only; drop --dry-run to write
 sam-admin accounting --disk --dry-run                   # summary rebuild/reconcile ops
 sam-admin xras --readiness | --mnemonic-report | --contract-report | --identity-report   # XRAS boards (docs/xras/)
+sam-admin xras --award-audit [--request PROJCODE] | --repost-wait [--last 180d --episodes]   # awarded vs allocated (exit 1 on a mismatch); how long refused posts wait
 sam-admin rbac [--seed | --keys | --effective USER | --diff | --grant SUBJECT --role R | --revoke ID]   # the samuel_role_* catalog
 sam-admin tasks [--list | --history | --run NAME | --run-due] ; sam-admin last-seen USER | --backfill   # task dispatcher; sightings ledger
 # Cache refresh: POSTs /api/v1/admin/cache/refresh (webapp + Redis, NOT the DB); needs SAM_API_USER/PASS.
-sam-admin cache --refresh [--category flask|chart|usage|scans|jobs|awards|xras_api]
+sam-admin cache --refresh [--category flask|chart|usage|read_model|scans|jobs|awards|xras_api]
 ```
 
 `--job-id` matching: digits match the scalar job and every array element; a partial array form prefix-matches across hosts; a full id with host is exact. `sam-search user --has-active-project` is the inverse of `--abandoned`: active users with at least one active project.
