@@ -55,13 +55,14 @@ class GpfsQuotaReader(QuotaReader):
 
     _KIB = 1024
     mount_root = '/gpfs/csfs1'
+    _parse_date = staticmethod(_parse_snapshot_date)
     mount_hosts = ['derecho', 'casper']
 
     def read(self) -> list[QuotaEntry]:
         with open(self.path) as fh:
             data = json.load(fh)
 
-        self.snapshot_date = _parse_snapshot_date(data.get('date', ''))
+        self.snapshot_date = self._parse_date(data.get('date', ''))
 
         fs_usage = data.get('usage', {}).get('FILESET', {})
         paths = {}

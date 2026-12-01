@@ -111,6 +111,21 @@ prejob_collectors() {
     done
 }
 
+# Host half of quota-reconcile: snapshot Destor's live `lfs quota` (no lfs in the image).
+# Never fails the job: a Lustre hiccup must not block the Campaign_Store report, and a stale
+# snapshot is caught by the report's snapshot date and the drift task's staleness guard.
+prejob_quota_reconcile() {
+    local mount=/lustre/desc1 out="${NHD_STATE}/quota/desc1_usage.json"
+    if ! type lfs >/dev/null 2>&1 || [[ ! -d "${mount}" ]]; then
+        log "prejob quota-reconcile: no lfs or ${mount} here; Destor snapshot not refreshed"
+        return 0
+    fi
+    "${NHD_PYTHON}" "${NHD_LIBEXEC}/lustre_quota.py" --mount "${mount}" --out "${out}" \
+        --projects "${NCAR_HPC_DEPLOY_DESC1_PROJECTS:-/glade/u/hdig/gladequota/desc1_projects.json}" \
+        || log "prejob quota-reconcile: Destor snapshot failed; ${out} left as it was"
+    return 0
+}
+
 do_smoke() {
     local image; image=$(image_path "$1")
     log "smoke on $(nhd_host): ${image} -> $(readlink -f "${image}")"

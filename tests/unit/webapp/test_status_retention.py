@@ -22,6 +22,7 @@ from system_status import (
     JupyterHubStatus,
     LoginNodeStatus,
     QueueStatus,
+    QuotaReport,
     ResourceReservation,
     SystemOutage,
     System,
@@ -256,9 +257,9 @@ class TestPolicySurface:
         # the hand-run script — the consumer most likely to grow its own default
         assert build_parser().parse_args([]).retention_days == 365
 
-    def test_per_table_overrides_start_empty(self):
-        """Deliberately unmeasured — see the RETENTION_DAYS docstring."""
-        assert retention.RETENTION_DAYS == {}
+    def test_per_table_overrides_are_the_measured_ones(self):
+        """See the RETENTION_DAYS comment; a new row needs a measured reason."""
+        assert retention.RETENTION_DAYS == {'quota_report': 90}
 
     def test_every_snapshot_model_is_covered(self):
         """A new snapshot table must be added here, or it grows for ever.
@@ -270,6 +271,7 @@ class TestPolicySurface:
         expected = {
             CasperNodeTypeStatus, CasperStatus, DerechoStatus, FilesystemStatus,
             JupyterHubStatus, LoginNodeStatus, QueueStatus, UserProjQueueStatus,
+            QuotaReport,
         }
         assert {model for model, _name in SNAPSHOT_TABLES} == expected
 
@@ -298,6 +300,26 @@ class TestPolicySurface:
 
         assert counts['derecho_status'] == 7
         assert status_session.query(DerechoStatus).count() == 0
+
+    def test_quota_reports_keep_90_days_and_drift_items_are_kept(self, status_session):
+        from system_status.models import QuotaDriftItem
+        old = CUTOFF - timedelta(days=1)
+        for days in (91, 89):                       # either side of the 90-day horizon
+            ts = NOW - timedelta(days=days)
+            status_session.add(QuotaReport(
+                resource='Campaign_Store', source_key='glade-json', timestamp=ts,
+                report_date=ts.date(), counts='{}', body='{}'))
+        status_session.add(QuotaDriftItem(
+            resource='Campaign_Store', account_id=1, projcode='UABC0001',
+            category='quota_mismatch', target_tib=5.0, status='filed',
+            first_seen=old, last_seen=old))
+        status_session.flush()
+
+        counts = cleanup_old_data(cutoff=CUTOFF, session=status_session)
+
+        assert counts['quota_report'] == 1
+        assert status_session.query(QuotaReport).one().report_date == (NOW - timedelta(days=89)).date()
+        assert status_session.query(QuotaDriftItem).count() == 1
 
     def test_per_table_override_shifts_only_that_table(self, status_session,
                                                        monkeypatch):

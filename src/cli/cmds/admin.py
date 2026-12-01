@@ -29,6 +29,7 @@ from cli.last_seen.commands import LastSeenCommand
 from cli.security.commands import RbacCommand
 from cli.directory.commands import DirectoryReportCommand
 from cli.group_masks.commands import MasksCommand
+from cli.storage.commands import StorageDriftCommand
 from cli.tasks.commands import TasksCommand
 from cli.xras.commands import XrasCommand
 from sam.queries.xras_actions import XRAS_ACTION_STATUSES
@@ -357,6 +358,15 @@ def contracts(ctx: Context, validate, audit_all, check_sources, limit,
               help='[reconcile] Check fileset/ProjectDirectory paths on disk')
 @click.option('--verify-host', 'verify_host', type=str, default=None, metavar='HOST',
               help='[reconcile] SSH host to use for --verify-paths (default: auto-detect)')
+@click.option('--facility', 'facilities', multiple=True, metavar='FACILITY',
+              help='[reconcile] Only projects in this facility (repeatable); narrows the '
+                   'report and both write flags')
+@click.option('--project', 'projcodes', multiple=True, metavar='PROJCODE',
+              help='[reconcile] Only this project (repeatable); narrows the report and both '
+                   'write flags')
+@click.option('--source-key', 'source_key', default=None, metavar='KEY',
+              help='[reconcile] Label the report with its quota source (the lane passes '
+                   'glade-json, desc1-json, ...)')
 @format_option
 @pass_context
 def accounting(ctx: Context, comp, disk, reconcile_quotas, resource,
@@ -368,6 +378,7 @@ def accounting(ctx: Context, comp, disk, reconcile_quotas, resource,
                start, end, date_str, today_flag, last,
                dry_run, update_accounting_system, deactivate_orphaned,
                force, verify_paths, verify_host,
+               facilities, projcodes, source_key,
                skip_errors, create_queues, chunk_size,
                include_deleted_accounts, verbose):
     """Post charge summaries into SAM, or reconcile allocations against quota truth.
@@ -411,6 +422,8 @@ def accounting(ctx: Context, comp, disk, reconcile_quotas, resource,
     if reconcile_mode and charge_mode:
         usage_error(ctx, "Error: --reconcile-quotas is mutually exclusive with --comp/--disk")
 
+    if (facilities or projcodes or source_key) and not reconcile_mode:
+        usage_error(ctx, "Error: --facility/--project/--source-key require --reconcile-quotas")
     if (verify_paths or verify_host) and not reconcile_mode:
         usage_error(ctx, "Error: --verify-paths/--verify-host require --reconcile-quotas")
     if verify_host and not verify_paths:
@@ -456,6 +469,9 @@ def accounting(ctx: Context, comp, disk, reconcile_quotas, resource,
             force=force,
             verify_paths=verify_paths,
             verify_host=verify_host,
+            facilities=facilities,
+            projcodes=projcodes,
+            source_key=source_key,
         )
         sys.exit(exit_code)
 
@@ -909,6 +925,31 @@ def directory():
 def directory_report(ctx: Context, kind, limit, verbose):
     """Compare every directory record with SAM: counts by kind and category, sample keys."""
     sys.exit(DirectoryReportCommand(ctx).execute(kind=kind, limit=limit))
+
+
+@cli.group()
+def storage():
+    """Storage quota drift against SAM's disk allocations (docs/plans/STORAGE_QUOTA_DRIFT.md)."""
+
+
+@storage.command('drift')
+@click.option('--resource', type=click.Choice(['Campaign_Store', 'Destor']),
+              help='One resource instead of both')
+@click.option('--facility', 'facilities', multiple=True, metavar='FACILITY',
+              help='Only this facility (repeatable)')
+@click.option('--state', 'states', multiple=True,
+              type=click.Choice(['ticket', 'review', 'changed', 'in_grace', 'past_grace']),
+              help='Only this state (repeatable): ticket = amount changed within 90 days, '
+                   'review = older, changed = SAM moved since the report')
+@click.option('--report', 'report_path', type=click.Path(exists=True, dir_okay=False),
+              help='Read one quota_reconcile report file instead of the status DB')
+@verbose_option('List quotas past allocation end too')
+@format_option
+@pass_context
+def storage_drift(ctx: Context, resource, facilities, states, report_path, verbose):
+    """Every drift item from the latest quota report, re-checked against live SAM."""
+    sys.exit(StorageDriftCommand(ctx).execute(resource=resource, facilities=facilities,
+                                              states=states, report_path=report_path))
 
 
 @cli.group()

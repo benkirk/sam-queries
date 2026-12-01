@@ -5,7 +5,7 @@ from sam.summaries.disk_summaries import BYTES_PER_TIB
 import getpass
 import os
 from datetime import date, datetime, timedelta
-from typing import Optional
+from typing import Optional, Sequence
 
 from cli.accounting.display import (
     display_quota_reconcile_plan,
@@ -52,11 +52,15 @@ class QuotaReconcileMixin:
         force: bool = False,
         verify_paths: bool = False,
         verify_host: Optional[str] = None,
+        facilities: Sequence[str] = (),
+        projcodes: Sequence[str] = (),
+        source_key: Optional[str] = None,
     ) -> int:
         """Reconcile ``resource_name``'s allocations against its quota file; read-only by default.
 
         ``update_accounting_system`` applies mismatched amounts and ``deactivate_orphaned``
         deactivates orphans, independently; ``force`` overrides the live-path gate for the latter.
+        ``facilities`` and ``projcodes`` narrow the report and both writes to those projects.
         """
         from sam.resources.resources import Resource
         from sam.accounting.accounts import Account
@@ -317,9 +321,44 @@ class QuotaReconcileMixin:
         never_allocated.sort(key=lambda i: (-i['usage_bytes'], i['projcode']))
         unlinked.sort(key=lambda i: (i['projcode'], i['path'] or ''))
 
+        # ---- 6c. Facility, account and the --facility/--project filters -----------
+        facility_of: dict[str, Optional[str]] = {}
+
+        def _facility(projcode):
+            if projcode not in facility_of:
+                proj = projects_by_code.get(projcode)
+                facility_of[projcode] = proj.facility_name if proj is not None else None
+            return facility_of[projcode]
+
+        want_fac = {f.upper() for f in facilities}
+        want_proj = {p.upper() for p in projcodes}
+
+        def _keep(item) -> bool:
+            pc = item.get('projcode')
+            if want_proj and pc not in want_proj:
+                return False
+            return not want_fac or (_facility(pc) or '').upper() in want_fac
+
+        for items in (matched, mismatched, orphaned):
+            for item in items:
+                item['account_id'] = by_projcode[item['projcode']][1].account_id
+        if want_fac or want_proj:
+            matched[:], mismatched[:], orphaned[:] = (
+                [i for i in items if _keep(i)] for items in (matched, mismatched, orphaned))
+            after_expiry[:], never_allocated[:], unlinked[:] = (
+                [i for i in items if _keep(i)] for items in (after_expiry, never_allocated, unlinked))
+            unmapped, known_unowned = [], []
+        for items in (matched, mismatched, orphaned, after_expiry, never_allocated, unlinked):
+            for item in items:
+                item['facility'] = _facility(item['projcode'])
+
         report = {
             'kind': 'quota_reconcile',
             'resource': resource_name,
+            'source_key': source_key,
+            'generated_at': datetime.now().replace(microsecond=0),
+            'facilities': sorted(want_fac),
+            'projects': sorted(want_proj),
             'source': quota_path,
             'snapshot_date': reader.snapshot_date,
             'verified_paths': verifier is not None,

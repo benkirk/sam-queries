@@ -764,6 +764,11 @@ tasks:
     #                                         the operators' unix group masks against the
     #                                         directory; writes only SAM's own mask and
     #                                         entry rows. UNIX_GROUP_MASK.md)
+    #           storage_quota_tickets        (hourly :30, 08:30-17:30 weekdays MT; SHADOW:
+    #                                         reads the lane's quota reports and reports
+    #                                         the HSG digest it would file. Files only with
+    #                                         STORAGE_QUOTA_TICKETS_ENABLED below.
+    #                                         STORAGE_QUOTA_DRIFT.md)
     # Disabled: account_queue_digest         (mails NUSD the open queue; Mon 08:00 MT.
     #                                         NUSD's handoff is the per-request
     #                                         ticket, NOTIFY_ACCOUNT_TICKET_TO)
@@ -799,10 +804,11 @@ tasks:
     # webapp.env JIRA_REQUEST_TYPE_ID), smoked as RC-40559 2026-10-15.
     JIRA_XRAS_REQUEST_REQUEST_TYPE_ID: "18"
     JIRA_XRAS_REQUEST_LABELS: "sam-xras-request"
-    # The CronJob's one ticket writer: these arm xras_request_tickets alone (no other task
-    # files; tests/unit/gates/test_helm_jira_levers.py). Removing XRAS_REQUEST_TICKETS_ENABLED
-    # makes it a shadow again. The floor: a request first refused before it never gets a
-    # ticket, so arming opens no backlog (docs/plans/implemented/XRAS_PHASE_C_AND_TICKETS.md § 4).
+    # The CronJob's ticket writers: these arm xras_request_tickets, and storage_quota_tickets
+    # only with its own lever below (tests/unit/gates/test_helm_jira_levers.py). Removing
+    # XRAS_REQUEST_TICKETS_ENABLED makes xras_request_tickets a shadow again. The floor: a
+    # request first refused before it never gets a ticket, so arming opens no backlog
+    # (docs/plans/implemented/XRAS_PHASE_C_AND_TICKETS.md § 4).
     XRAS_REQUEST_TICKETS_ENABLED: "1"
     TICKET_PROVIDER: "jira-servicedesk"
     JIRA_WRITE_ENABLED: "1"
@@ -811,3 +817,11 @@ tasks:
     # mail, so neither xras_notices nor the New's notice after activation sends it. Equal to
     # webapp.env's (docs/plans/implemented/XRAS_PHASE_C_AND_TICKETS.md § 6).
     SAM_TASKS_XRAS_NOTICES_SINCE: "2026-10-20T08:00"
+    # storage_quota_tickets: "0" = shadow (detail shows the digest it would file), "1" files
+    # one HSG digest per resource. Arming also needs JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID.
+    STORAGE_QUOTA_TICKETS_ENABLED: "0"
+    # The facilities it files for (comma-separated, empty = all); every facility is still
+    # derived and counted in detail. CSL and lab allocations span project trees.
+    SAM_TASKS_STORAGE_FACILITIES: "UNIV,WNA"
+    # A digest past this many items raises before filing.
+    SAM_TASKS_STORAGE_TICKET_MAX_ITEMS: "60"

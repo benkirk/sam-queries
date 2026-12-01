@@ -641,6 +641,26 @@ def check_login_nodes():
 
 ---
 
+## Storage Quota Reconcile Reports
+
+### Endpoint
+```
+POST /api/v1/status/quota-reconcile
+```
+
+### Data Format
+
+The body is one `sam-admin --format json accounting --reconcile-quotas ...` report as
+written by the Casper lane's `quota-reconcile` job, plus a `source_key` naming its lane
+source (`glade-json`, `desc1-json`). Required: `kind` (`quota_reconcile`), `resource`,
+`source_key`, `snapshot_date` (naive ISO), `counts`, `categories`; `generated_at` is
+optional and every other key is kept as uploaded.
+
+One row is kept per resource, source and snapshot date: the first upload returns `201`,
+a re-upload of the same snapshot replaces it and returns `200`. Reports are kept 90 days
+(`RETENTION_DAYS` in `src/system_status/retention.py`). The scheduled task that files drift tickets reads the latest
+one (`docs/plans/STORAGE_QUOTA_DRIFT.md`).
+
 ## Error Handling
 
 ### API Response Codes

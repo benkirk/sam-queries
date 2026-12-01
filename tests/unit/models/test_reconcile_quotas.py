@@ -14,7 +14,7 @@ import pytest
 from cli.accounting.commands import AccountingAdminCommand, QUOTA_TOLERANCE
 from cli.accounting import quota_readers as qr_mod
 from cli.accounting.quota_readers import (
-    AcctQuotaReader, GpfsQuotaReader, QuotaEntry, get_quota_reader,
+    AcctQuotaReader, GpfsQuotaReader, LustreQuotaReader, QuotaEntry, get_quota_reader,
 )
 from cli.accounting.path_verifier import (
     PathVerifier, PathVerificationError, auto_detect_verifier,
@@ -96,11 +96,16 @@ class TestQuotaReaderFactory:
         reader = get_quota_reader('Campaign_Store', str(p))
         assert isinstance(reader, GpfsQuotaReader)
 
+    def test_dispatches_destor_json_to_lustre(self, tmp_path):
+        p = tmp_path / 'f.json'
+        p.write_text('{}')
+        assert isinstance(get_quota_reader('Destor', str(p)), LustreQuotaReader)
+
     def test_unknown_resource_raises_not_implemented(self, tmp_path):
         p = tmp_path / 'f.json'
         p.write_text('{}')
-        with pytest.raises(NotImplementedError, match='Destor'):
-            get_quota_reader('Destor', str(p))
+        with pytest.raises(NotImplementedError, match='Quasar'):
+            get_quota_reader('Quasar', str(p))
 
 
 # End-to-end reconcile (DB-backed; uses SAVEPOINT'd `session` fixture)
@@ -486,11 +491,11 @@ class TestReconcileInputValidation:
 
     def test_unsupported_resource_raises_via_factory(self, session, tmp_path):
         # Register resource in SAM but don't add a quota reader for it
-        _disk_resource(session, name='Destor')
+        _disk_resource(session, name='Quasar')
         quota_path = _write_quota_file(tmp_path, {})
         cmd = AccountingAdminCommand(_ctx_with_session(session))
         rc = cmd._run_reconcile_quotas(
-            resource_name='Destor', quota_path=quota_path,
+            resource_name='Quasar', quota_path=quota_path,
             update_accounting_system=False, deactivate_orphaned=False,
         )
         assert rc == 2
@@ -1599,3 +1604,147 @@ class TestAcctReconcile:
         _, [report] = _json_reconcile(session, resource, f, monkeypatch)
         assert report['counts']['known_unowned'] == 0
         assert report['categories']['matched'][0]['projcode'] == project.projcode
+
+
+# The lane's Lustre snapshot: libexec/lustre_quota.py writes it, LustreQuotaReader reads it.
+
+def _lustre_quota_module():
+    import importlib.util
+    from pathlib import Path
+    path = (Path(__file__).resolve().parents[3]
+            / 'containers/ncar-hpc-deploy/libexec/lustre_quota.py')
+    spec = importlib.util.spec_from_file_location('lustre_quota', path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+LFS_OUT = ('  /lustre/desc1      40       0 10737418240       -      10       0 104857600       -\n'
+           'pid 10099117 is using default file quota setting\n')
+
+
+class TestLustreQuotaSnapshot:
+
+    def test_parses_used_limit_and_files(self):
+        lq = _lustre_quota_module()
+        assert lq.parse_lfs_quota(LFS_OUT, '/lustre/desc1') == (40, 10737418240, 10)
+
+    def test_over_quota_marks_and_a_wrapped_name_line_parse(self):
+        lq = _lustre_quota_module()
+        out = '/lustre/desc1\n 2048*   0  1024  6d  7*  0  0  -\n'
+        assert lq.parse_lfs_quota(out, '/lustre/desc1') == (2048, 1024, 7)
+
+    def test_output_without_the_mount_is_an_error(self):
+        lq = _lustre_quota_module()
+        with pytest.raises(ValueError):
+            lq.parse_lfs_quota('lfs: no such project\n', '/lustre/desc1')
+
+    def _run(self, outputs):
+        def run(cmd, **kw):
+            pid = cmd[4]
+            rc, out = outputs[pid]
+            return subprocess.CompletedProcess(cmd, rc, stdout=out, stderr='boom' if rc else '')
+        return run
+
+    def test_snapshot_is_written_in_cs_usage_shape_and_read_back(self, tmp_path):
+        lq = _lustre_quota_module()
+        projects = {'paths': {'desc1': {'10099117': '/lustre/desc1/p/wyom0275',
+                                        '7': '/lustre/desc1/espat/s2s'}}}
+        data, errors = lq.snapshot(projects, '/lustre/desc1', run=self._run({
+            '10099117': (0, LFS_OUT),
+            '7': (0, '/lustre/desc1  5  0  0  -  1  0  0  -\n'),
+        }))
+        assert errors == []
+        out = tmp_path / 'quota' / 'desc1_usage.json'
+        lq.write_atomic(str(out), data)
+
+        reader = LustreQuotaReader(str(out))
+        [entry] = reader.read()              # limit 0 = no quota set
+        assert (entry.fileset_name, entry.path) == ('wyom0275', '/lustre/desc1/p/wyom0275')
+        assert entry.limit_bytes == 10737418240 * 1024 and entry.usage_bytes == 40 * 1024
+        assert reader.snapshot_date is not None
+        assert oct(out.stat().st_mode & 0o777) == '0o644'
+
+    def test_a_failed_pid_leaves_the_previous_snapshot(self, tmp_path, monkeypatch):
+        lq = _lustre_quota_module()
+        projects = tmp_path / 'desc1_projects.json'
+        projects.write_text(json.dumps({'paths': {'desc1': {'1': '/lustre/desc1/p/a',
+                                                            '2': '/lustre/desc1/p/b'}}}))
+        out = tmp_path / 'desc1_usage.json'
+        out.write_text('previous')
+        monkeypatch.setattr(lq.subprocess, 'run', self._run({'1': (0, LFS_OUT), '2': (1, '')}))
+        rc = lq.main(['--projects', str(projects), '--mount', '/lustre/desc1', '--out', str(out)])
+        assert rc == 2
+        assert out.read_text() == 'previous'
+
+
+class TestReportFieldsAndFilters:
+    """Additive envelope fields and the --facility/--project narrowing."""
+
+    def _two_projects(self, session, tmp_path, monkeypatch):
+        resource = _isolated_disk_resource(session, monkeypatch)
+        a = make_project(session, facility_name='UNIV')
+        b = make_project(session, facility_name='WNA')
+        for proj, amount in ((a, 10.0), (b, 3.0)):
+            make_allocation(session, account=make_account(session, project=proj,
+                                                          resource=resource), amount=amount)
+        fs = a.projcode.lower()
+        quota_path = _write_quota_file(tmp_path, {
+            fs: {'limit': str(_kib_for(10.0)), 'usage': '0', 'files': '1'},
+            'zz_nobody': {'limit': str(_kib_for(1.0)), 'usage': '0', 'files': '0'},
+        }, paths={fs: f'/gpfs/csfs1/univ/{fs}'})
+        return resource, a, b, quota_path
+
+    def test_items_carry_facility_and_account_and_the_envelope_its_source(
+            self, session, tmp_path, monkeypatch):
+        resource, a, b, quota_path = self._two_projects(session, tmp_path, monkeypatch)
+        rc, [report] = _json_reconcile(session, resource, quota_path, monkeypatch,
+                                       source_key='glade-json')
+        assert rc == 0
+        assert report['source_key'] == 'glade-json'
+        assert isinstance(report['generated_at'], datetime)
+        [m] = report['categories']['matched']
+        assert m['account_id'] == a.accounts[0].account_id
+        assert m['facility'] == 'UNIV'
+        [o] = report['categories']['allocation_without_quota']
+        assert (o['projcode'], o['account_id'], o['facility']) == (
+            b.projcode, b.accounts[0].account_id, 'WNA')
+
+    def test_project_filter_narrows_every_category(self, session, tmp_path, monkeypatch):
+        resource, a, b, quota_path = self._two_projects(session, tmp_path, monkeypatch)
+        rc, [report] = _json_reconcile(session, resource, quota_path, monkeypatch,
+                                       projcodes=(b.projcode.lower(),))
+        assert rc == 0
+        assert report['projects'] == [b.projcode]
+        assert report['counts']['matched'] == 0
+        assert report['counts']['allocation_without_quota'] == 1
+        assert report['counts']['no_project'] == 0
+
+    def test_facility_filter_keeps_one_facility_case_blind(self, session, tmp_path, monkeypatch):
+        resource, a, b, quota_path = self._two_projects(session, tmp_path, monkeypatch)
+        rc, [report] = _json_reconcile(session, resource, quota_path, monkeypatch,
+                                       facilities=('univ',))
+        assert rc == 0
+        assert [m['projcode'] for m in report['categories']['matched']] == [a.projcode]
+        assert report['counts']['allocation_without_quota'] == 0
+        assert report['facilities'] == ['UNIV']
+
+    def test_an_unknown_facility_keeps_nothing(self, session, tmp_path, monkeypatch):
+        resource, a, b, quota_path = self._two_projects(session, tmp_path, monkeypatch)
+        rc, [report] = _json_reconcile(session, resource, quota_path, monkeypatch,
+                                       facilities=('NO_SUCH_FACILITY',))
+        assert rc == 0
+        assert sum(report['counts'].values()) == 0
+
+    def test_the_filter_also_narrows_the_writes(self, session, tmp_path, monkeypatch):
+        resource, a, b, quota_path = self._two_projects(session, tmp_path, monkeypatch)
+        ctx = _ctx_with_session(session)
+        ctx.output_format = 'rich'
+        monkeypatch.setattr(AccountingAdminCommand, '_resolve_admin_user_id', lambda self: 1)
+        rc = AccountingAdminCommand(ctx)._run_reconcile_quotas(
+            resource_name=resource.resource_name, quota_path=quota_path,
+            deactivate_orphaned=True, force=True, projcodes=(a.projcode,))
+        assert rc == 0
+        alloc = b.accounts[0].allocations[0]
+        session.refresh(alloc)
+        assert alloc.end_date is None or alloc.end_date > datetime.now()
