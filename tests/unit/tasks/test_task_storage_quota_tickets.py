@@ -420,6 +420,20 @@ class TestTheTask:
         assert any('more project' in t for t in texts)
         assert not any('may close' in t for t in texts)
 
+    def test_each_new_target_is_asked(self, session, status_session, resource, ctx, provider):
+        """F4: the comment keys name the target, so 10 -> 12 -> 14 asks for 14."""
+        a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))
+        _store(status_session, _report(resource, missing=[a]))
+        TASKS[NAME].fn(ctx())
+        for hour, amount in ((1, 12), (2, 14)):
+            a.amount = amount
+            session.flush()
+            _store(status_session, _report(resource, missing=[a]))
+            TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=hour)))
+        rows = [(r.target_tib, r.status) for r in _rows(status_session)]
+        assert rows == [(10, 'resolved'), (12, 'resolved'), (14, 'filed')]
+        assert sum('more project' in t for _, t, _ in provider.comments) == 2
+
     def test_a_stale_report_fails_that_resource(self, session, status_session, resource, ctx,
                                                 provider):
         a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))

@@ -70,8 +70,13 @@ def open_key(resource_id: int, day: date) -> str:
     return f'storage_quota:{resource_id}:{day:%Y%m%d}:open'
 
 
-def added_key(resource_id: int, ticket: str, account_ids) -> str:
-    return f"storage_quota:{resource_id}:{ticket}:added:{','.join(map(str, sorted(account_ids)))}"
+def _tag(pairs) -> str:
+    """``account@target`` pairs: a key names what was asked, so a new target is a new key."""
+    return ','.join(sorted(f'{a}@{t:g}' for a, t in pairs))
+
+
+def added_key(resource_id: int, ticket: str, pairs) -> str:
+    return f'storage_quota:{resource_id}:{ticket}:added:{_tag(pairs)}'
 
 
 def day_ticket(session, resource_id: int, day: date) -> Optional[str]:
@@ -84,8 +89,8 @@ def day_ticket(session, resource_id: int, day: date) -> Optional[str]:
     return row.error.removeprefix('found ').strip() if row and row.error else None
 
 
-def matched_key(resource_id: int, ticket: str, account_ids) -> str:
-    return f"storage_quota:{resource_id}:{ticket}:matched:{','.join(map(str, sorted(account_ids)))}"
+def matched_key(resource_id: int, ticket: str, pairs) -> str:
+    return f'storage_quota:{resource_id}:{ticket}:matched:{_tag(pairs)}'
 
 
 def complete_key(resource_id: int, ticket: str, held: int) -> str:
@@ -339,7 +344,7 @@ def storage_quota_tickets(ctx) -> TaskResult:
                      if why == 'superseded' else 'this ticket closed; it is asked again')
                      for r, why in rows]
             if comment(res, ticket, matched_key(res.resource_id, ticket,
-                                                [r.account_id for r, _ in rows]),
+                                                [(r.account_id, r.target_tib) for r, _ in rows]),
                        'Storage quota update from SAM:\n' + '\n'.join(lines)):
                 rd['comments'] += 1
                 done.extend(rows)
@@ -360,8 +365,8 @@ def storage_quota_tickets(ctx) -> TaskResult:
             context = digest_context(res.resource_name, report, plan.file, plan.prior,
                                      addendum=True)
             text = notifier.preview(message(res, None, f'addendum to {day_key}', context)).text
-            accounts = [i.account_id for i in plan.file]
-            if not comment(res, day_key, added_key(res.resource_id, day_key, accounts), text):
+            pairs = [(i.account_id, i.target_tib) for i in plan.file]
+            if not comment(res, day_key, added_key(res.resource_id, day_key, pairs), text):
                 failures += 1
                 continue
             with status_factory() as s:
