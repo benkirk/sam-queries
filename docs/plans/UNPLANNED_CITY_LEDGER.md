@@ -2737,8 +2737,19 @@ against the tree, three were already fixed, several counts were wrong, and two b
 - [ ] From `SAMUEL_PRESENTATION.md` section 14, still open: P0-13 (staging Terraform), unused
   `JUPYTERHUB_API_URL`, the old cron directories, the last-seen tab versus route permission,
   `directory_access` without `al.deleted`, the Slurm commands in the collectors guide.
-- [ ] CI flakes seen in the window: `account_user` deadlocks under xdist, `test_nhd_env_layers`
-  signal tests at 20 s under load.
+- [ ] Comments that still say the dispatcher wakes hourly (it wakes every 15 minutes):
+  `system_status/queries/task_runs.py`, `scheduling/runner.py`, `scheduling/schedules.py`,
+  `scheduling/tasks/expiration_notices.py`. Prose only; no threshold was found resting on it.
+- [ ] CI flakes seen in the window: `account_user` deadlocks under xdist. The
+  `test_nhd_env_layers` signal failure is diagnosed (the fake's `sleep` can miss the group
+  signal and hold the lane's pipes; the test should wait on the lane, not its pipes); its fix
+  is a separate change.
+
+**Review** (pr-review, 2026-12-01, at `cebeccd9`): sound. Four picks landed: hours are opt-in
+in `parse_duration_days` (the fold had let `masks open --until 1h` mean "until tomorrow"), the
+accounting `--last` help, the card's "keys learned hourly" mode string, and a pin on the award
+audit's 503 body. Noted: `sam-admin xras --last 0d` and a malformed value are a usage error
+(exit 2) where they were an empty window and a traceback.
 
 ## Untriaged: first whole-tree inventory, 2026-10-03
 
