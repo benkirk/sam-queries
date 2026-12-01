@@ -158,7 +158,7 @@ def digest_context(resource: str, report, items, prior: Dict[int, str], *,
         'snapshot_date': report.snapshot_date.isoformat(sep=' ') if report.snapshot_date else None,
         'items': [{
             'projcode': i.projcode, 'facility': i.facility, 'lead': i.lead,
-            'category': i.category, 'shape': i.shape,
+            'category': i.category, 'shape': i.shape, 'action': i.action,
             'sam_tib': tib(i.target_tib), 'quota_tib': tib(i.quota_tib),
             'changed': i.held_since.date().isoformat() if i.held_since else None,
             'comment': (i.change_comment or '').strip() or None,

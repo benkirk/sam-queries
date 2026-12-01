@@ -51,6 +51,15 @@ class DriftItem:
     filesets: list = field(default_factory=list)
 
     @property
+    def action(self) -> Optional[str]:
+        """The digest section: ``create``, ``adjust`` or ``split``; ``None`` unless ``ticket``."""
+        if self.state != 'ticket':
+            return None
+        if self.category == 'allocation_without_quota':
+            return 'create'
+        return 'split' if self.shape == 'subtree' else 'adjust'
+
+    @property
     def key(self) -> tuple:
         """The item key: a changed target supersedes the item."""
         return (self.resource, self.account_id, self.target_tib)
