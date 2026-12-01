@@ -8,6 +8,7 @@ from rich.table import Table
 from cli.core.context import Context
 from cli.core.output import print_table
 from sam import fmt
+from scheduling.tasks.storage_quota_tickets import STALE_DAYS
 
 _ORDER = ('ticket', 'changed', 'review', 'in_grace', 'past_grace')
 
@@ -24,6 +25,14 @@ def display_drift(ctx: Context, data: dict) -> None:
             continue
         ctx.console.print(f"\n[bold]{r['resource']}[/] ({r['source']}, quotas read "
                           f"{_day(r['snapshot_date'])})")
+        if r['filtered']:
+            scope = ', '.join(r['filtered']['facilities'] + r['filtered']['projects'])
+            ctx.console.print(f'[bold yellow]Filtered report ({scope}): projects outside it are '
+                              'absent, and the ticket task refuses it.[/]')
+        if r['stale']:
+            age = 'of unknown age' if r['age_days'] is None else f"{r['age_days']} days old"
+            ctx.console.print(f'[bold yellow]Report {age}: the ticket task refuses one older than '
+                              f'{STALE_DAYS} days.[/]')
         counts = Table(box=box.SIMPLE, title='Items by state and facility', title_justify='left')
         counts.add_column('State', style='cyan')
         counts.add_column('Facilities')

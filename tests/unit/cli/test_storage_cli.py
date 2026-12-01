@@ -80,6 +80,23 @@ class TestStorageDrift:
         assert {i['ticket'] for i in stored['items']} == {'RC-77', None}
         assert missing == {'resource': 'Destor', 'source': 'desc1-json', 'missing': True}
 
+    def test_a_fresh_full_report_is_neither_stale_nor_filtered(self, runner, report):
+        path, _ = report
+        [r] = _run(runner, '--report', path)['resources']
+        assert (r['stale'], r['filtered'], r['age_days']) == (False, None, 0)
+
+    def test_a_filtered_or_old_report_says_so(self, runner, report, tmp_path):
+        path, _ = report
+        body = json.load(open(path))
+        body.update(facilities=['UNIV'], snapshot_date=(NOW - timedelta(days=9)).isoformat())
+        old = tmp_path / 'old.json'
+        old.write_text(json.dumps(body))
+        [r] = _run(runner, '--report', str(old))['resources']
+        assert r['filtered'] == {'facilities': ['UNIV'], 'projects': []}
+        assert (r['stale'], r['age_days']) == (True, 9)
+        rich = runner.invoke(admin, ['storage', 'drift', '--report', str(old)])
+        assert 'Filtered report (UNIV)' in rich.output and 'Report 9 days old' in rich.output
+
     def test_an_unreadable_report_is_an_error(self, runner, tmp_path):
         bad = tmp_path / 'bad.json'
         bad.write_text('{nope')

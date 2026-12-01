@@ -34,7 +34,8 @@ class StorageDriftCommand(BaseCommand):
                 items = [i for i in sd.derive(self.session, body, now=datetime.now())
                          if (not facilities or (i.facility or '').upper() in facilities)
                          and (not states or i.state in states)]
-                out.append(builders.resource_entry(name, source, body, items, tickets))
+                out.append(builders.resource_entry(name, source, body, items, tickets,
+                                                   today=datetime.now().date()))
         except (OSError, ValueError) as exc:
             self.ctx.stderr_console.print(f'Error: {exc}', style='bold red')
             return EXIT_ERROR
