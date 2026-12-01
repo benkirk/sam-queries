@@ -479,7 +479,7 @@ class TestTheTask:
         """F6: an unarmed run never fails a Job for want of a usable report."""
         monkeypatch.delenv(mod.ENABLED_ENV, raising=False)
         a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))
-        old = NOW - timedelta(days=mod.STALE_DAYS + 2)
+        old = NOW - timedelta(days=sd.STALE_DAYS + 2)
         if kind == 'stale':
             _store(status_session, _report(resource, missing=[a], day=old), day=old)
         elif kind == 'filtered':
@@ -492,7 +492,7 @@ class TestTheTask:
     def test_a_stale_report_fails_that_resource(self, session, status_session, resource, ctx,
                                                 provider):
         a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))
-        old = NOW - timedelta(days=mod.STALE_DAYS + 2)
+        old = NOW - timedelta(days=sd.STALE_DAYS + 2)
         _store(status_session, _report(resource, missing=[a], day=old), day=old)
         result = TASKS[NAME].fn(ctx())
         assert result.partial_failures == 1

@@ -20,6 +20,8 @@ from sam.queries.directory_access import ACCESS_GRACE_PERIOD
 
 #: An amount held longer than this is SAM-side review, never a ticket.
 RECENT_DAYS = 90
+#: A stored report older than this (by report_date) is not acted on.
+STALE_DAYS = 3
 TICKETED = ('quota_mismatch', 'allocation_without_quota')
 STATES = ('ticket', 'review', 'in_grace', 'past_grace', 'changed')
 #: The quota source each resource's task trusts (the lane's hourly JSON sources).

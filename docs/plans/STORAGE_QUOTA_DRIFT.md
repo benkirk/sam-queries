@@ -15,7 +15,8 @@ each piece lands.
 - [x] PR C: the task, in shadow (`SAM_TASKS_STORAGE_FACILITIES=UNIV,WNA` ships here, so the
   shadow detail is what arming would file; PR D flips the lever and sets the request type)
 - [ ] PR D: arm production (needs the Jira destination from Ben)
-- [ ] PR E: `sam-admin storage drift`
+- [ ] PR F (next, after a day's soak): the actions API for HSG (below)
+- [x] PR E: `sam-admin storage drift` (`--report FILE` reads one report without the status DB)
 
 ## Working agreements
 
@@ -235,6 +236,19 @@ Steps 1 and 2 land before PR D so the first digest is not padded with SAM-side g
 `src/cli/storage/`) over `storage_drift.py`: the `review` list for Phase 0 step 4, open
 items with their ticket keys, and the grace split. A web table under Admin follows only
 if the CLI listing proves insufficient.
+
+## PR F: the actions API (future work, soon; Ben, 2026-11-30)
+
+After the rollout has soaked a day: a key-authenticated JSON endpoint returning what the
+ticket generator would file, so HSG can eventually poll for work instead of reading tickets.
+- One derivation: built over `storage_drift.derive` and the task's grouping, so the API,
+  the digest and `sam-admin storage drift` cannot disagree. Actions: `create`, `adjust`,
+  `split` (the digest's three sections), plus `expire`: a quota past its allocation's end
+  beyond the 90-day access window (`past_grace`), when the data may be hidden.
+- Per resource, with the report's date and age, so a stale report is visible to the caller.
+- Open: the facility scope (the task's lever, or a query parameter), whether `review` items
+  appear, whether an action carries its open ticket key, and the API key and Permission
+  HSG would hold (an RBAC grant, as for the collectors).
 
 ## Evidence and traps (measured 2026-11-30; re-verify, do not trust)
 

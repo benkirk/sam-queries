@@ -1,0 +1,104 @@
+"""CliRunner tests for `sam-admin storage drift`: a report file, the filters, the stored path."""
+import json
+from datetime import datetime, timedelta
+
+import pytest
+
+from cli.cmds.admin import cli as admin
+from cli.storage import commands as cmd_mod
+from factories import make_account, make_allocation, make_project, make_resource, next_seq
+from factories.projects import make_allocation_transaction
+
+NOW = datetime.now().replace(microsecond=0)
+
+
+@pytest.fixture
+def report(mock_db_session, tmp_path):
+    """A report file with one recent and one old missing-quota allocation."""
+    res = make_resource(mock_db_session, resource_name=next_seq('SQCLI'))
+    allocs = []
+    for days in (10, 400):
+        acct = make_account(mock_db_session, project=make_project(mock_db_session), resource=res)
+        a = make_allocation(mock_db_session, account=acct, amount=5,
+                            start_date=NOW - timedelta(days=days), end_date=NOW + timedelta(days=90))
+        make_allocation_transaction(mock_db_session, allocation=a, transaction_type='NEW',
+                                    transaction_amount=5, creation_time=NOW - timedelta(days=days))
+        allocs.append(a)
+    body = {'kind': 'quota_reconcile', 'resource': res.resource_name, 'source_key': 'glade-json',
+            'snapshot_date': NOW.isoformat(),
+            'categories': {'allocation_without_quota': [
+                {'projcode': a.account.project.projcode, 'allocation_id': a.allocation_id,
+                 'sam_tib': 5.0, 'directories': []} for a in allocs]}}
+    path = tmp_path / 'report.json'
+    path.write_text(json.dumps(body))
+    return str(path), allocs
+
+
+def _run(runner, *args):
+    result = runner.invoke(admin, ['--format', 'json', 'storage', 'drift', *args])
+    assert result.exit_code == 0, result.output
+    return json.loads(result.stdout)
+
+
+class TestStorageDrift:
+    def test_a_report_file_lists_every_item_with_its_state(self, runner, report):
+        path, (recent, old) = report
+        data = _run(runner, '--report', path)
+        assert data['kind'] == 'storage_drift'
+        [r] = data['resources']
+        states = {i['projcode']: i['state'] for i in r['items']}
+        assert states == {recent.account.project.projcode: 'ticket',
+                          old.account.project.projcode: 'review'}
+        assert sum(r['counts']['ticket'].values()) == 1
+
+    def test_the_state_filter(self, runner, report):
+        path, (recent, _) = report
+        [r] = _run(runner, '--report', path, '--state', 'ticket')['resources']
+        assert [i['projcode'] for i in r['items']] == [recent.account.project.projcode]
+
+    def test_the_facility_filter(self, runner, report):
+        path, _ = report
+        [r] = _run(runner, '--report', path, '--facility', 'NO_SUCH')['resources']
+        assert r['items'] == []
+
+    def test_the_rich_view_renders(self, runner, report):
+        path, _ = report
+        result = runner.invoke(admin, ['storage', 'drift', '--report', path])
+        assert result.exit_code == 0, result.output
+        assert 'Items by state and facility' in result.output
+
+    def test_the_stored_path_carries_open_tickets_and_a_missing_report(
+            self, runner, report, monkeypatch):
+        path, (recent, _) = report
+        body = json.load(open(path))
+        name = body['resource']
+        monkeypatch.setattr(cmd_mod.StorageDriftCommand, '_stored', lambda self, trusted, only: [
+            (name, 'glade-json', body, {recent.account_id: 'RC-77'}),
+            ('Destor', 'desc1-json', None, {})])
+        data = _run(runner)
+        stored, missing = data['resources']
+        assert {i['ticket'] for i in stored['items']} == {'RC-77', None}
+        assert missing == {'resource': 'Destor', 'source': 'desc1-json', 'missing': True}
+
+    def test_a_fresh_full_report_is_neither_stale_nor_filtered(self, runner, report):
+        path, _ = report
+        [r] = _run(runner, '--report', path)['resources']
+        assert (r['stale'], r['filtered'], r['age_days']) == (False, None, 0)
+
+    def test_a_filtered_or_old_report_says_so(self, runner, report, tmp_path):
+        path, _ = report
+        body = json.load(open(path))
+        body.update(facilities=['UNIV'], snapshot_date=(NOW - timedelta(days=9)).isoformat())
+        old = tmp_path / 'old.json'
+        old.write_text(json.dumps(body))
+        [r] = _run(runner, '--report', str(old))['resources']
+        assert r['filtered'] == {'facilities': ['UNIV'], 'projects': []}
+        assert (r['stale'], r['age_days']) == (True, 9)
+        rich = runner.invoke(admin, ['storage', 'drift', '--report', str(old)])
+        assert 'Filtered report (UNIV)' in rich.output and 'Report 9 days old' in rich.output
+
+    def test_an_unreadable_report_is_an_error(self, runner, tmp_path):
+        bad = tmp_path / 'bad.json'
+        bad.write_text('{nope')
+        result = runner.invoke(admin, ['storage', 'drift', '--report', str(bad)])
+        assert result.exit_code == 2

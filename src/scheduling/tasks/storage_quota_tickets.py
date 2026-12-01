@@ -34,7 +34,6 @@ MAX_ENV = 'SAM_TASKS_STORAGE_TICKET_MAX_ITEMS'
 DEFAULT_MAX = 60
 #: Armed without it the RC desk's default type ("Add a user") would take the digest.
 REQUEST_TYPE_ENV = 'JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID'
-STALE_DAYS = 3
 ENTITY_TYPE = 'storage_quota_digest'
 LEDGER_KIND = 'storage_quota_ticket'
 _TIB_TOLERANCE = 0.01
@@ -221,10 +220,10 @@ def storage_quota_tickets(ctx) -> TaskResult:
         rd: Dict[str, Any] = {'source': source,
                               'report_date': report.report_date.isoformat() if report else None}
         detail['resources'][name] = rd
-        if res is None or report is None or (today - report.report_date).days > STALE_DAYS:
+        if res is None or report is None or (today - report.report_date).days > sd.STALE_DAYS:
             rd['stale'] = True
             failures += is_armed     # in shadow, before the lane's first upload, detail only
-            ctx.logger.warning('%s: no %s report within %d days', name, source, STALE_DAYS)
+            ctx.logger.warning('%s: no %s report within %d days', name, source, sd.STALE_DAYS)
             continue
         body = report_body(report)
         if body.get('facilities') or body.get('projects'):

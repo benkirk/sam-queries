@@ -29,6 +29,7 @@ from cli.last_seen.commands import LastSeenCommand
 from cli.security.commands import RbacCommand
 from cli.directory.commands import DirectoryReportCommand
 from cli.group_masks.commands import MasksCommand
+from cli.storage.commands import StorageDriftCommand
 from cli.tasks.commands import TasksCommand
 from cli.xras.commands import XrasCommand
 from sam.queries.xras_actions import XRAS_ACTION_STATUSES
@@ -924,6 +925,31 @@ def directory():
 def directory_report(ctx: Context, kind, limit, verbose):
     """Compare every directory record with SAM: counts by kind and category, sample keys."""
     sys.exit(DirectoryReportCommand(ctx).execute(kind=kind, limit=limit))
+
+
+@cli.group()
+def storage():
+    """Storage quota drift against SAM's disk allocations (docs/plans/STORAGE_QUOTA_DRIFT.md)."""
+
+
+@storage.command('drift')
+@click.option('--resource', type=click.Choice(['Campaign_Store', 'Destor']),
+              help='One resource instead of both')
+@click.option('--facility', 'facilities', multiple=True, metavar='FACILITY',
+              help='Only this facility (repeatable)')
+@click.option('--state', 'states', multiple=True,
+              type=click.Choice(['ticket', 'review', 'changed', 'in_grace', 'past_grace']),
+              help='Only this state (repeatable): ticket = amount changed within 90 days, '
+                   'review = older, changed = SAM moved since the report')
+@click.option('--report', 'report_path', type=click.Path(exists=True, dir_okay=False),
+              help='Read one quota_reconcile report file instead of the status DB')
+@verbose_option('List quotas past allocation end too')
+@format_option
+@pass_context
+def storage_drift(ctx: Context, resource, facilities, states, report_path, verbose):
+    """Every drift item from the latest quota report, re-checked against live SAM."""
+    sys.exit(StorageDriftCommand(ctx).execute(resource=resource, facilities=facilities,
+                                              states=states, report_path=report_path))
 
 
 @cli.group()
