@@ -36,8 +36,8 @@ class StorageDriftCommand(BaseCommand):
                 items = [i for i in d.items
                          if (not facilities or (i.facility or '').upper() in facilities)
                          and (not states or i.state in states)]
-                tickets = {r.account_id: r.ticket_key for r in d.open_rows if r.status == 'filed'}
-                out.append(builders.resource_entry(d.resource, d.source, d.status, items, tickets))
+                out.append(builders.resource_entry(d.resource, d.source, d.status, items,
+                                                   d.plan.tickets))
         except (OSError, ValueError) as exc:
             self.ctx.stderr_console.print(f'Error: {exc}', style='bold red')
             return EXIT_ERROR

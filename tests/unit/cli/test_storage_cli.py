@@ -1,7 +1,6 @@
 """CliRunner tests for `sam-admin storage drift`: a report file, the filters, the stored path."""
 import json
 from datetime import datetime, timedelta
-from types import SimpleNamespace
 
 import pytest
 
@@ -76,8 +75,7 @@ class TestStorageDrift:
 
         def stored(self, now, only):
             drift = sd.drift_from_body(mock_db_session, body, now=now, source='glade-json')
-            drift.open_rows = [SimpleNamespace(account_id=recent.account_id, ticket_key='RC-77',
-                                               status='filed')]
+            drift.plan.tickets = {recent.account_id: 'RC-77'}
             return [drift, sd.ResourceDrift(resource='Destor', source='desc1-json',
                                             status=sd.report_status(None, now.date()))]
         monkeypatch.setattr(cmd_mod.StorageDriftCommand, '_stored', stored)
@@ -108,3 +106,25 @@ class TestStorageDrift:
         bad.write_text('{nope')
         result = runner.invoke(admin, ['storage', 'drift', '--report', str(bad)])
         assert result.exit_code == 2
+
+    def test_a_closed_or_superseded_ticket_is_not_shown_open(
+            self, runner, report, monkeypatch, mock_db_session):
+        """The Ticket column is the plan's: open keys only, ``pending`` mid-filing."""
+        from types import SimpleNamespace
+
+        from sam.queries import storage_drift as sd
+        path, (recent, old) = report
+        body = json.load(open(path))
+
+        def stored(self, now, only):
+            drift = sd.drift_from_body(mock_db_session, body, now=now, source='glade-json')
+            rows = [SimpleNamespace(account_id=recent.account_id, target_tib=5.0,
+                                    ticket_key='RC-CLOSED', projcode='P', status='filed'),
+                    SimpleNamespace(account_id=old.account_id, target_tib=3.0,
+                                    ticket_key='RC-OLD', projcode='P', status='filed')]
+            drift.plan = sd.plan_resource(drift.items, rows, closed_tickets={'RC-CLOSED'},
+                                          matched_projcodes=set(), scope=frozenset())
+            return [drift]
+        monkeypatch.setattr(cmd_mod.StorageDriftCommand, '_stored', stored)
+        [r] = _run(runner)['resources']
+        assert {i['ticket'] for i in r['items']} == {None}
