@@ -186,3 +186,24 @@ def test_round_trip(sqlite_db_url: str) -> None:
         f"Round-trip schema mismatch: "
         f"diff={after_first_upgrade.symmetric_difference(after_second_upgrade)}"
     )
+
+
+def test_quota_report_body_is_mediumtext_on_mysql() -> None:
+    """A report is 280-420 KB and plain Text is 64 KB on MySQL; SQLite holds any size."""
+    from sqlalchemy.dialects import mysql
+    from sqlalchemy.schema import CreateTable
+    from system_status.models import QuotaReport
+
+    ddl = str(CreateTable(QuotaReport.__table__).compile(dialect=mysql.dialect()))
+    assert "body MEDIUMTEXT NOT NULL" in ddl
+
+    # The migration, rendered offline against a MySQL URL: no server is contacted.
+    env = os.environ.copy()
+    env["ALEMBIC_SYSTEM_STATUS_URL"] = "mysql+pymysql://u:p@127.0.0.1:1/none"
+    env.pop("FLASK_ACTIVE", None)
+    sql = subprocess.run(
+        ["alembic", "-c", str(ALEMBIC_INI), "upgrade",
+         "0007_user_last_seen:0008_quota_report", "--sql"],
+        check=True, capture_output=True, text=True, env=env, cwd=REPO_ROOT,
+    ).stdout
+    assert "body MEDIUMTEXT NOT NULL" in sql

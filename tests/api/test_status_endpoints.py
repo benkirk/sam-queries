@@ -892,7 +892,7 @@ class TestQuotaReconcileUpload:
         api_key_client.post(self.URL, json=_quota_report(source_key='glade'))
         assert status_session.query(QuotaReport).count() == 3
 
-    def test_a_body_too_large_for_plain_mysql_text_is_stored(self, api_key_client, status_session):
+    def test_a_large_report_is_carried_whole(self, api_key_client, status_session):
         items = [{'projcode': f'P{i:08d}', 'path': '/gpfs/csfs1/x' * 10} for i in range(4000)]
         resp = api_key_client.post(self.URL, json=_quota_report(categories={'matched': items}))
         assert resp.status_code == 201
