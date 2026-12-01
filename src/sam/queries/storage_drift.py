@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Iterable, Optional
 
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from sam.queries.directory_access import ACCESS_GRACE_PERIOD
 
@@ -151,25 +151,43 @@ def _held_since(allocation, earlier) -> tuple[Optional[datetime], Optional[str]]
 
 
 def _allocations_by_id(session: Session, ids: Iterable[int]) -> dict:
-    from sam.accounting.allocations import Allocation
+    """The report's allocations with their transactions, account, project, lead and facility."""
+    from sam.accounting.accounts import Account
+    from sam.accounting.allocations import Allocation, AllocationType
+    from sam.projects.projects import Project
+    from sam.resources.facilities import Panel
     ids = sorted({i for i in ids if i is not None})
     if not ids:
         return {}
+    project = joinedload(Allocation.account).joinedload(Account.project)
     return {a.allocation_id: a for a in session.query(Allocation)
-            .options(selectinload(Allocation.transactions))
+            .options(selectinload(Allocation.transactions),
+                     project.joinedload(Project.lead),
+                     project.joinedload(Project.allocation_type)
+                     .joinedload(AllocationType.panel).joinedload(Panel.facility))
             .filter(Allocation.allocation_id.in_(ids))}
 
 
-def _earlier_on_account(session: Session, allocation) -> list:
+def _allocations_by_account(session: Session, account_ids: Iterable[int]) -> dict[int, list]:
+    """Every live allocation on each account, newest start first, in one query."""
     from sam.accounting.allocations import Allocation
-    return (session.query(Allocation)
-            .options(selectinload(Allocation.transactions))
-            .filter(Allocation.account_id == allocation.account_id,
-                    Allocation.deleted == False,  # noqa: E712
-                    Allocation.allocation_id != allocation.allocation_id,
-                    Allocation.start_date < allocation.start_date)
-            .order_by(Allocation.start_date.desc())
-            .all())
+    account_ids = sorted({i for i in account_ids if i is not None})
+    out: dict[int, list] = {}
+    if not account_ids:
+        return out
+    for a in (session.query(Allocation)
+              .options(selectinload(Allocation.transactions))
+              .filter(Allocation.account_id.in_(account_ids),
+                      Allocation.deleted == False)  # noqa: E712
+              .order_by(Allocation.start_date.desc(), Allocation.allocation_id.desc())):
+        out.setdefault(a.account_id, []).append(a)
+    return out
+
+
+def _earlier_on_account(by_account: dict, allocation) -> list:
+    return [a for a in by_account.get(allocation.account_id, ())
+            if a.allocation_id != allocation.allocation_id
+            and a.start_date < allocation.start_date]
 
 
 def derive(session: Session, report: dict, *, now: Optional[datetime] = None) -> list[DriftItem]:
@@ -179,6 +197,7 @@ def derive(session: Session, report: dict, *, now: Optional[datetime] = None) ->
     cats = report.get('categories', {})
     candidates = [(c, i) for c in TICKETED for i in cats.get(c, ())]
     allocs = _allocations_by_id(session, (i.get('allocation_id') for _, i in candidates))
+    by_account = _allocations_by_account(session, (a.account_id for a in allocs.values()))
     items: list[DriftItem] = []
     for category, raw in candidates:
         alloc = allocs.get(raw.get('allocation_id'))
@@ -204,7 +223,7 @@ def derive(session: Session, report: dict, *, now: Optional[datetime] = None) ->
         item.target_tib = float(alloc.amount)
         if not alloc.is_active or abs(float(alloc.amount) - (raw.get('sam_tib') or 0)) > TIB_TOLERANCE:
             continue
-        item.held_since, item.change_comment = _held_since(alloc, _earlier_on_account(session, alloc))
+        item.held_since, item.change_comment = _held_since(alloc, _earlier_on_account(by_account, alloc))
         recent = item.held_since is not None and now - item.held_since <= timedelta(days=RECENT_DAYS)
         item.state = 'ticket' if recent else 'review'
 
