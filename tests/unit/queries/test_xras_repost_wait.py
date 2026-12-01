@@ -193,9 +193,10 @@ def test_wait_stats(hours, expected):
 
 
 def test_person_lookup_ignores_case(session):
+    # Capitals on both sides: the message's spelling and the stored one each fold.
     r, name = rid(), next_seq('rpwcase')
     post(session, h(0), 'failed', request_id=r, action_id=r,
-         errors_=[errors.pi_not_in_database(name)])
+         errors_=[errors.pi_not_in_database(name.capitalize())])
     make_user(session, username=name.upper(), creation_time=h(2))
     assert one(session, r).cleared_at == h(2)
 
