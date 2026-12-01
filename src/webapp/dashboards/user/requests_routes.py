@@ -55,7 +55,7 @@ from webapp.utils.xras import (
 )
 from webapp.utils.rbac import Permission, has_permission
 
-from .blueprint import _page_context, bp
+from .blueprint import page_context, bp
 
 _MODAL_BODY = '#xrasRequestModalBody'
 _FORM = 'dashboards/user/fragments/request_form_htmx.html'
@@ -100,7 +100,7 @@ def _decide(project, config):
 @login_required
 def my_requests_page():
     """My Requests: the status of every request, then one picker per led or administered project."""
-    ctx = _page_context()
+    ctx = page_context()
     user = ctx['user']
     projects = led_projects(db.session, user)
     config = _config()

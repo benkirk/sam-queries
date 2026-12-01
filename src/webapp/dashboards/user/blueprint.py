@@ -92,7 +92,7 @@ def index():
     return redirect(url_for('user_dashboard.accounts'))
 
 
-def _page_context():
+def page_context():
     """Template context shared by every user-dashboard page.
 
     ``user`` is the displayed user — during impersonation current_user
@@ -134,7 +134,7 @@ def accounts():
     Data is loaded server-side using direct ORM queries for improved
     performance.
     """
-    ctx = _page_context()
+    ctx = page_context()
     dashboard_data = get_user_dashboard_data(db.session, ctx['user'].user_id)
 
     return render_template(
@@ -150,7 +150,7 @@ def accounts():
 @login_required
 def info():
     """User Information page — identity, group memberships, login shell."""
-    ctx = _page_context()
+    ctx = page_context()
     user_to_display = ctx['user']
 
     # Adhoc group memberships, regrouped by access branch for the user card tabs
@@ -176,7 +176,7 @@ def info():
 @login_required
 def my_data():
     """My Data page — per-user filesystem-scan cards."""
-    ctx = _page_context()
+    ctx = page_context()
     if not ctx['my_data_available']:
         abort(404)
     return render_template('dashboards/user/my_data.html', **ctx)
@@ -191,7 +191,7 @@ def my_events():
     but a direct visit shows the empty state rather than a 404 -- there is no
     plugin behind this, only whether the user has enrollments yet.
     """
-    ctx = _page_context()
+    ctx = page_context()
     return render_template('dashboards/user/my_events.html',
                            events=events_for_user(db.session, ctx['user'].user_id),
                            **ctx)
@@ -207,7 +207,7 @@ def my_jobs():
     tells the card which period pill to paint active; the pills (and the
     explorer's date fields) widen deliberately.
     """
-    ctx = _page_context()
+    ctx = page_context()
     if not ctx['my_jobs_available']:
         abort(404)
     from webapp.jobs.service import (
