@@ -25,7 +25,7 @@ each piece lands.
 
 ## Fix later (another branch)
 
-- [x] (sweep 40) 2026-12-01, `src/webapp/utils/config_inspect.py` and `configuration_card.html`: the Admin
+- [x] (sweep 40, #999) 2026-12-01, `src/webapp/utils/config_inspect.py` and `configuration_card.html`: the Admin
   Configuration card reads the webapp's environment, so the task-filed kinds (`storage_quota`,
   `xras_request`) show the webapp defaults (type 20, `sam-account-request`), and a kind's
   components are shown nowhere

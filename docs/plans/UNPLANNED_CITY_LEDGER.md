@@ -2670,7 +2670,7 @@ notes). Read as one design the window holds: every new route and command has beh
 the right decorators. The lists were stale in both directions: of about sixty items checked
 against the tree, three were already fixed, several counts were wrong, and two bugs were on no list.
 
-**Done** (one commit each, branch `sweep-40-cats-and-dogs`):
+**Done** (one commit each, PR #999):
 
 - [x] **bug**: the gunicorn access-log filter raised `TypeError` on a request with no path.
 - [x] **bug**: `sam-admin xras --award-audit` had no empty-catalog guard, so it reported every
