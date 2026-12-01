@@ -8,7 +8,7 @@ each piece lands.
 - [x] Phase 0.0 baseline: Ben refreshed local dev from prod (2026-11-30)
 - [x] Phase 0.1 `01_link_directories.sql`: 224 links (182 reopen, 10 rename, 32 create) applied on prod 2026-12-01, open-ended (Ben; expiry is tracked by allocations)
 - [x] Phase 0.2 `02_add_missing_allocations.sql`: 5 allocations at the current quota applied on prod 2026-12-01 (UCNN0051 as a record at its original dates); UNYU0008 left for HSG to remove, NSAP0003 Quasar deferred
-- [ ] Phase 0.3 worksheet, then `03_accept_old_drift.sql` (after Ben marks it)
+- [x] Phase 0.3 `03_accept_old_drift.sql`: 6 accepted to the quota, 13 never-used allocations ended 2026-11-30, P48500028's hap link reopened (applied on prod 2026-12-01); 11 left for Ben's manual HSG ticket
 - [x] PR B: report storage and upload endpoint, #983 (the item lifecycle column is `status`:
   pending, filed, resolved; items also carry `shape` and `prior_ticket_key`)
 - [x] PR A: lane and CLI (live Destor, facility, upload), #984
