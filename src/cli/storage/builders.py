@@ -12,7 +12,7 @@ def resource_entry(name: str, source: str, report: dict, items, tickets: dict, *
                    today: date) -> dict:
     """``filtered`` and ``stale`` say what the ticket task would refuse this report for."""
     from sam.queries.storage_drift import summarize
-    from scheduling.tasks.storage_quota_tickets import STALE_DAYS
+    from sam.queries.storage_drift import STALE_DAYS
     rows = []
     for i in items:
         row = i.as_dict()

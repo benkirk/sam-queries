@@ -8,7 +8,7 @@ from rich.table import Table
 from cli.core.context import Context
 from cli.core.output import print_table
 from sam import fmt
-from scheduling.tasks.storage_quota_tickets import STALE_DAYS
+from sam.queries.storage_drift import STALE_DAYS
 
 _ORDER = ('ticket', 'changed', 'review', 'in_grace', 'past_grace')
 
