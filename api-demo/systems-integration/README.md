@@ -13,11 +13,13 @@ consumers switched hosts without code changes.
 | `queue` | `queue/[<resource>]` | batch queues and their wallclock limits |
 | `wallclock_exemption` | `wallclock_exemption/[<resource>]` | users exempt from a queue's limit |
 | `disk_quota` | `disk_quota` (one list, every resource) | project storage quotas and paths |
+| `storage_actions` | `storage/actions[?resource=&facility=]` | the quota work SAM wants HSG to do (create, adjust, split, expire, restore) and the filesets already hidden |
 
 Every one but `fairshare` caches its response for 5 minutes and has a `POST
 .../refresh` that drops the cache; each script ends with it. `fairshare` caches
 per argument set and recomputes on `clear_cache=1`; it needs the
 hpc-scheduling-tools plugin, and on a server without one (CI) it skips. Resource names with a space are
 URL-encoded (`Derecho%20GPU`). A production key needs the
-`api_systems_integration` role. The full field reference is SAM's
+`api_systems_integration` role. `storage_actions` is the exception to all of this: no cache and no refresh, snake_case
+keys, and its own `view_storage_actions` grant. The full field reference is SAM's
 `docs/apis/SYSTEMS_INTEGRATION_APIs.md`.

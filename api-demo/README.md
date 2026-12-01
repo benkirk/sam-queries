@@ -31,7 +31,7 @@ The directories follow how SAM's own docs group the endpoints.
 | Directory | Endpoints | Key needs |
 |---|---|---|
 | `rest/` | `/api/v1`: health, users, projects, allocations, charges, status, admin cache refresh | a grant per endpoint (below) |
-| `systems-integration/` | `/api/v1`: directory_access, project_access, fstree_access, fairshare, queue, wallclock_exemption, disk_quota | the `api_systems_integration` role |
+| `systems-integration/` | `/api/v1`: directory_access, project_access, fstree_access, fairshare, queue, wallclock_exemption, disk_quota, storage/actions | the `api_systems_integration` role; storage/actions its own `view_storage_actions` grant |
 | `ldapsync/` | `/api/protected/admin/ldapsync`: the identity-sync feed | legacy role `ROLE_API_ADMIN` |
 | `xras/` | `/api/xras/v1`: the endpoints NSF's XRAS calls | legacy role `ROLE_XRAS` |
 
