@@ -72,6 +72,18 @@ class TestProductionValidateFailsClosed:
         with pytest.raises(EnvironmentError, match="missing required env vars"):
             _validate_with_provider('oidc', env)
 
+    @pytest.mark.parametrize('value, warned', [('on', False), ('1', False), ('0', True)])
+    def test_the_mail_warnings_read_the_flag_as_the_runtime_does(self, value, warned):
+        """``config_bool`` takes ``on``; a validator that did not warned while mail was sending."""
+        import warnings
+        env = dict(VALID_OIDC_ENV, NOTIFY_ENABLED=value, XRAS_SUBMIT_ANONYMOUS_ENABLED='on')
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            _validate_with_provider('oidc', env)
+        text = ' | '.join(str(w.message) for w in caught)
+        assert ('NOTIFY_ENABLED is not set' in text) is warned
+        assert ('/request is served but NOTIFY_ENABLED is not on' in text) is warned
+
 
 class TestAutoLoginRegistrationGuard:
 
