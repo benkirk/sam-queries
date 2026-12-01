@@ -22,7 +22,7 @@ from sam.queries.directory_access import ACCESS_GRACE_PERIOD
 RECENT_DAYS = 90
 TICKETED = ('quota_mismatch', 'allocation_without_quota')
 STATES = ('ticket', 'review', 'in_grace', 'past_grace', 'changed')
-#: The quota source each resource's task trusts (the lane's daily JSON sources).
+#: The quota source each resource's task trusts (the lane's hourly JSON sources).
 TRUSTED_SOURCES = {'Campaign_Store': 'glade-json', 'Destor': 'desc1-json'}
 _TIB_TOLERANCE = 0.01
 

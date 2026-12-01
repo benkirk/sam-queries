@@ -273,7 +273,7 @@ NOTIFICATION_KINDS: Mapping[str, NotificationKind] = _by_key(
         facility_aware=False,
         family='account',
     ),
-    # HSG's digest of recent storage quota drift, one per resource per run, filed and
+    # HSG's digest of recent storage quota drift, one per resource per day, filed and
     # commented by the `storage_quota_tickets` task (never mailed). Text-only.
     NotificationKind(
         key='storage_quota_ticket',
