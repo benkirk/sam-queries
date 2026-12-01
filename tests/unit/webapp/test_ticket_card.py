@@ -127,7 +127,7 @@ class TestConfigurationTile:
         monkeypatch.setenv('JIRA_ENABLED', '1')
         monkeypatch.setenv('JIRA_TOKEN', 'not-real')
         html = auth_client.get(CONFIG_URL).get_data(as_text=True)
-        assert 'mail, keys learned hourly' in html
+        assert 'mail, keys learned by the reconcile task' in html
 
     def test_a_typo_is_shown_not_raised(self, auth_client, monkeypatch):
         monkeypatch.setenv('TICKET_PROVIDER', 'jria')

@@ -510,7 +510,7 @@ def _tickets_block(db) -> Dict[str, Any]:
     if shown is not None:
         block.update(shown.summary())
     block['mode'] = ('API create, mail fallback' if filer and filer.write_configured
-                     else 'mail, keys learned hourly' if readers else 'mail only')
+                     else 'mail, keys learned by the reconcile task' if readers else 'mail only')
     try:
         from sqlalchemy import func
         from sam import ExternalTicket

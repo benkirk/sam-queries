@@ -703,7 +703,7 @@ Behavior worth knowing:
   browser gives up; the page just never hears back. Accepted for initial
   deployment; the redesign is in § 7.
 - The Configuration tile shows the mode: "mail only", "mail, keys learned
-  hourly" (reads alone), or "API create, mail fallback".
+  by the reconcile task" (reads alone), or "API create, mail fallback".
 - 2026-10-14: find-before-create lives in `sam/integration/tickets/filing.py`,
   shared with the `xras_request_tickets` task; the `xras_request` kind and a
   filing-only `dry-run` provider (samuel-dev) joined (`XRAS_REQUEST_TICKETS.md`).

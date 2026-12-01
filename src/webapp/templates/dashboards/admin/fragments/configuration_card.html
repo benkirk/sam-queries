@@ -461,7 +461,7 @@
                     {% if state.scheduled_tasks.disabled %}
                     {# The kill switch gets the same treatment as the mailer's
                        redirect_to, and for the identical reason: a dispatcher
-                       waking hourly and deliberately doing nothing looks
+                       waking on schedule and deliberately doing nothing looks
                        exactly like a healthy one. It ships non-empty. #}
                     <div class="alert alert-warning py-2 px-3 small mb-3">
                         <i class="fa-solid fa-ban me-1"></i>
@@ -478,7 +478,7 @@
                         {# "Recorded run", not "dispatch": this is
                            max(claimed_at), and a dispatch that finds nothing to
                            do writes no row. A kill-switched daily task records
-                           once a day while the dispatcher wakes hourly, so
+                           once a day while the dispatcher wakes every 15 minutes, so
                            "Last dispatch: 18 hours ago" would read as a dead
                            scheduler during a perfectly healthy soak. #}
                         {{ stat('Last recorded run', (state.scheduled_tasks.last_dispatch_age | fmt_ago ~ ' ago') if state.scheduled_tasks.last_dispatch_age else 'never') }}
