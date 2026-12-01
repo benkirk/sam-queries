@@ -9,7 +9,10 @@ routes and the test fixture now route through Flask-SQLAlchemy's
 `SQLALCHEMY_BINDS['system_status']`.
 """
 
+import json
 from datetime import datetime
+
+import pytest
 
 
 from system_status import (
@@ -23,6 +26,7 @@ from system_status import (
     UserDef,
     UserLastSeen,
     ProjectCodeDef,
+    QuotaReport,
 )
 
 
@@ -841,3 +845,88 @@ class TestLastSeenIngest:
             'skewed': datetime(2026, 9, 27, 15, 0, 0),
             'idle': datetime(2026, 9, 27, 15, 0, 0),
         }
+
+
+# ============================================================================
+# Quota reconcile report upload
+# ============================================================================
+
+def _quota_report(**over):
+    report = {
+        'kind': 'quota_reconcile', 'resource': 'Campaign_Store', 'source_key': 'glade-json',
+        'source': '/glade/u/hdig/gladequota/cs_usage.json',
+        'snapshot_date': '2026-11-30T01:05:10', 'generated_at': '2026-11-30T01:09:00',
+        'counts': {'matched': 1, 'quota_mismatch': 0},
+        'categories': {'matched': [{'projcode': 'UISU0006', 'sam_tib': 73.0}],
+                       'quota_mismatch': []},
+    }
+    report.update(over)
+    return report
+
+
+class TestQuotaReconcileUpload:
+    URL = '/api/v1/status/quota-reconcile'
+
+    def test_stores_the_report_and_its_counts(self, api_key_client, status_session):
+        resp = api_key_client.post(self.URL, json=_quota_report())
+        assert resp.status_code == 201, resp.get_json()
+        body = resp.get_json()
+        assert body['created'] is True and body['report_date'] == '2026-11-30'
+        row = status_session.get(QuotaReport, body['quota_report_id'])
+        assert row.source_key == 'glade-json'
+        assert row.snapshot_date == datetime(2026, 11, 30, 1, 5, 10)
+        assert row.generated_at == datetime(2026, 11, 30, 1, 9, 0)
+        assert json.loads(row.counts) == {'matched': 1, 'quota_mismatch': 0}
+        assert json.loads(row.body)['categories']['matched'][0]['projcode'] == 'UISU0006'
+
+    def test_a_reupload_of_the_same_snapshot_replaces_it(self, api_key_client, status_session):
+        api_key_client.post(self.URL, json=_quota_report())
+        resp = api_key_client.post(self.URL, json=_quota_report(counts={'matched': 2}))
+        assert resp.status_code == 200 and resp.get_json()['created'] is False
+        assert status_session.query(QuotaReport).count() == 1
+        assert json.loads(status_session.query(QuotaReport).one().counts) == {'matched': 2}
+
+    def test_another_day_or_source_is_a_new_row(self, api_key_client, status_session):
+        api_key_client.post(self.URL, json=_quota_report())
+        api_key_client.post(self.URL, json=_quota_report(snapshot_date='2026-12-01T01:05:00'))
+        api_key_client.post(self.URL, json=_quota_report(source_key='glade'))
+        assert status_session.query(QuotaReport).count() == 3
+
+    def test_a_large_report_is_carried_whole(self, api_key_client, status_session):
+        items = [{'projcode': f'P{i:08d}', 'path': '/gpfs/csfs1/x' * 10} for i in range(4000)]
+        resp = api_key_client.post(self.URL, json=_quota_report(categories={'matched': items}))
+        assert resp.status_code == 201
+        assert len(status_session.query(QuotaReport).one().body) > 64 * 1024
+
+    @pytest.mark.parametrize('bad', [
+        {'kind': 'something_else'},
+        {'source_key': ''},
+        {'snapshot_date': 'yesterday'},
+        {'snapshot_date': '2026-11-30T01:05:10Z'},
+        {'counts': {'matched': 'many'}},
+        {'categories': None},
+    ])
+    def test_rejects_a_malformed_report(self, api_key_client, status_session, bad):
+        resp = api_key_client.post(self.URL, json=_quota_report(**bad))
+        assert resp.status_code == 400, resp.get_json()
+        assert status_session.query(QuotaReport).count() == 0
+
+    def test_rejects_a_missing_header_field(self, api_key_client, status_session):
+        report = _quota_report()
+        del report['resource']
+        assert api_key_client.post(self.URL, json=report).status_code == 400
+
+    def test_latest_report_is_the_newest_snapshot_for_that_source(
+            self, api_key_client, status_session):
+        from system_status.queries.quota_reports import latest_report, report_body
+        api_key_client.post(self.URL, json=_quota_report(snapshot_date='2026-12-01T01:05:00'))
+        api_key_client.post(self.URL, json=_quota_report())
+        api_key_client.post(self.URL, json=_quota_report(source_key='glade',
+                                                          snapshot_date='2026-12-02T00:00:00'))
+        row = latest_report(status_session, 'Campaign_Store', 'glade-json')
+        assert row.report_date.isoformat() == '2026-12-01'
+        assert report_body(row)['source_key'] == 'glade-json'
+        assert latest_report(status_session, 'Destor', 'glade-json') is None
+
+    def test_requires_an_api_key(self, client, status_session):
+        assert client.post(self.URL, json=_quota_report()).status_code == 401

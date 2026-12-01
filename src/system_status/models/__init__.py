@@ -16,6 +16,7 @@ from .queues import QueueStatus
 from .user_proj_queues import UserProjQueueStatus
 from .task_run import TaskRun
 from .last_seen import AccessSource, UserLastSeen
+from .quota import QuotaReport, QuotaDriftItem
 
 # Side-effect import: registers the before_flush listener that resolves
 # `_pending_*_name` strings staged by the snapshot models' property
@@ -57,4 +58,8 @@ __all__ = [
     # Last-seen ledger
     'AccessSource',
     'UserLastSeen',
+
+    # Storage quota drift
+    'QuotaReport',
+    'QuotaDriftItem',
 ]

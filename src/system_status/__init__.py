@@ -16,6 +16,7 @@ from .models import (
     SystemOutage, ResourceReservation,
     TaskRun,
     AccessSource, UserLastSeen,
+    QuotaReport, QuotaDriftItem,
 )
 from .cli import main
 
@@ -56,6 +57,10 @@ __all__ = [
     # Last-seen ledger
     'AccessSource',
     'UserLastSeen',
+
+    # Storage quota drift
+    'QuotaReport',
+    'QuotaDriftItem',
 
     # CLI
     'main',

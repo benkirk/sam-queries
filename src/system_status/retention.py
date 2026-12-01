@@ -44,6 +44,7 @@ from .models import (
     JupyterHubStatus,
     LoginNodeStatus,
     QueueStatus,
+    QuotaReport,
     UserProjQueueStatus,
 )
 from .timeutil import utcnow_naive
@@ -54,13 +55,10 @@ logger = logging.getLogger(__name__)
 #: (``helm/values.yaml`` sets it explicitly so the number is visible in GitOps).
 DEFAULT_RETENTION_DAYS = 365
 
-#: Per-table overrides, in days. **Empty on purpose.** The tables have wildly
-#: different row rates, so a per-table horizon is very likely right eventually —
-#: but nothing has measured `csg-postgres`, and a guessed number that looks
-#: authoritative is worse than one obvious global. The first production run's
-#: `deleted` breakdown is the measurement. Add rows HERE, not a second constant
-#: somewhere else.
-RETENTION_DAYS: dict[str, int] = {}
+#: Per-table overrides, in days; every other table keeps the global window. Add a
+#: row only for a measured reason, HERE and not as a second constant elsewhere.
+#: quota_report: about 420 KB a day per source, and only the latest is read.
+RETENTION_DAYS: dict[str, int] = {'quota_report': 90}
 
 #: Rows are deleted in batches this size, so a prune never holds one long lock.
 #: Hygiene, not mitigation — at a 365-day default the first run is small.
@@ -95,6 +93,8 @@ SNAPSHOT_TABLES: list[tuple[type, str]] = [
     (DerechoStatus, 'derecho_status'),
     (CasperStatus, 'casper_status'),
     (JupyterHubStatus, 'jupyterhub_status'),
+    # quota_drift_item is not a snapshot: it is the record of what was filed.
+    (QuotaReport, 'quota_report'),
 ]
 
 
