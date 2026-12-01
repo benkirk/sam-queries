@@ -18,28 +18,36 @@ done
 mkdir -p "${SENT}" || exit 2
 
 rc=0
-for latest in "${OUT}"/*.latest.json; do
-    [[ -e "${latest}" ]] || { echo "no reports in ${OUT}"; break; }
+shopt -s nullglob
+reports=("${OUT}"/*.latest.json)
+(( ${#reports[@]} )) || echo "no reports in ${OUT}"
+for latest in "${reports[@]}"; do
     tag=$(basename "${latest}" .latest.json)
     report=$(readlink "${latest}")
+    [[ -e "${latest}" ]] || { echo "${tag}: ${report} is gone (pruned); skipping"; continue; }
     if [[ "$(cat "${SENT}/${tag}" 2>/dev/null)" == "${report}" ]]; then
         echo "${tag}: ${report} already uploaded"; continue
     fi
     if (( dry )); then
         echo "${tag}: would upload ${report}"; continue
     fi
-    if timeout 2m python3 - "${latest}" <<'PY'
+    timeout 2m python3 - "${latest}" <<'PY'
 import json, os, sys
 sys.path.insert(0, '/code/collectors/lib')
 from api_client import SAMAPIClient
 report = json.load(open(sys.argv[1]))
+if not report.get('source_key'):
+    sys.exit(3)                     # written before the upload job; SAMuel would refuse it
 client = SAMAPIClient(os.environ['STATUS_API_URL'], os.environ.get('STATUS_API_USER', 'collector'),
                       os.environ['STATUS_API_KEY'], timeout=120)
 r = client.post_status('quota-reconcile', report)
 print('quota_report_id=%s created=%s' % (r.get('quota_report_id'), r.get('created')))
 PY
-    then
+    s=$?
+    if (( s == 0 )); then
         echo "${report}" > "${SENT}/${tag}"; echo "${tag}: uploaded ${report}"
+    elif (( s == 3 )); then
+        echo "${tag}: ${report} predates the upload job (no source_key); not sent"
     else
         rc=2; echo "${tag}: upload of ${report} failed; retried next run"
     fi

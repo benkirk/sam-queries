@@ -235,7 +235,9 @@ Gotchas:
 - `quota-upload` follows and POSTs each `.latest.json` SAMuel has not received to
   `/api/v1/status/quota-reconcile`, with the status API key from `env.quota-upload` (a
   symlink to `env.collectors`). A report is marked sent in `state/quota-upload/<tag>` only
-  on success, so a failed upload retries on the next run. SAMuel keeps one report per
+  on success, so a failed upload retries on the next run. A report with no `source_key`
+  (written before the upload job) is skipped, not failed, and a link whose report was
+  pruned is skipped. SAMuel keeps one report per
   resource, source and snapshot date for its storage quota drift task.
 - The `accounting-comp` smoke step runs the job's fallback ladder with
   `--dry-run`, and `--skip-errors` still exits 2 when rows were skipped. A bad
