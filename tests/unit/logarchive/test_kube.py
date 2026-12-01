@@ -88,12 +88,15 @@ def test_a_second_401_is_an_error_not_a_loop(token):
 
 
 def test_a_404_is_pod_gone_a_400_is_log_unavailable_and_others_are_plain_errors(token):
-    c = client(token, Response(status=404), Response(status=400), Response(status=503),
+    refused = Response(status=400)
+    refused.text = 'container "c" in pod "evicted" is terminated\n'
+    c = client(token, Response(status=404), refused, Response(status=503),
                requests.ConnectionError('down'))
     with pytest.raises(PodGone):
         list(c.stream_log('gone', 'c'))
-    with pytest.raises(LogUnavailable):
+    with pytest.raises(LogUnavailable) as unavailable:
         list(c.stream_log('evicted', 'c'))
+    assert str(unavailable.value).endswith('is terminated')   # one log line, no trailing newline
     for _ in range(2):
         with pytest.raises(KubeError) as info:
             list(c.stream_log('creating', 'c'))

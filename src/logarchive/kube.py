@@ -126,11 +126,11 @@ class KubeClient:
             resp.close()
             raise PodGone(f'GET {path}: 404')
         if resp.status_code == 400:
-            body = resp.text[:200]
+            body = resp.text[:200].strip()   # the API's body ends in a newline
             resp.close()
             raise LogUnavailable(f'GET {path}: 400 {body}')
         if resp.status_code != 200:
-            body = resp.text[:200]
+            body = resp.text[:200].strip()
             resp.close()
             raise KubeError(f'GET {path}: {resp.status_code} {body}')
         return resp
