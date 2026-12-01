@@ -136,3 +136,25 @@ class TestStorageDrift:
                                        '--resource', 'Destor'])
         assert result.exit_code == 2
         assert f'the report is for {name}, not Destor' in ' '.join(result.output.split())
+
+    def test_the_stored_path_reads_the_status_db(self, runner, report, monkeypatch,
+                                                  status_session):
+        """The default route: the real `_stored`, a plain Session on the status engine."""
+        from sam.queries import storage_drift as sd
+        from system_status.models import QuotaDriftItem, QuotaReport
+        from system_status.queries.quota_reports import upsert_report
+        path, (recent, old) = report
+        body = {**json.load(open(path)), 'counts': {'allocation_without_quota': 2}}
+        upsert_report(status_session, {**body, 'snapshot_date': NOW}, body)
+        status_session.add(QuotaDriftItem(
+            resource=body['resource'], account_id=recent.account_id, projcode='P',
+            category='allocation_without_quota', target_tib=5.0, status='filed',
+            ticket_key='RC-77', first_seen=NOW, last_seen=NOW))
+        status_session.commit()
+        monkeypatch.setattr(sd, 'TRUSTED_SOURCES', {body['resource']: 'glade-json'})
+        monkeypatch.setattr('system_status.session.create_status_engine',
+                            lambda *a, **k: (status_session.get_bind(QuotaReport), None))
+        [r] = _run(runner)['resources']
+        assert (r['resource'], r['source'], r['stale']) == (body['resource'], 'glade-json', False)
+        assert {i['projcode']: i['ticket'] for i in r['items']} == {
+            recent.account.project.projcode: 'RC-77', old.account.project.projcode: None}
