@@ -46,7 +46,9 @@ It moves to config only if HSG starts adding labels often.
 This flag makes SAM's directory links agree with what the feed shows. It acts
 only on `unlinked_directory` entries, where the project has an active allocation
 on the resource. `expired_directory` entries are left alone: an ended allocation
-whose data is still on disk is expected.
+whose data is still on disk is expected. A reconcile that raises writes no links;
+under `--skip-errors` the load still runs and the run exits 2 (`directories_error`
+in the JSON), since the lane stamps a file done on exit 2.
 
 Each `unlinked_directory` entry carries an `action`, chosen from every
 `project_directory` row (ended ones included):

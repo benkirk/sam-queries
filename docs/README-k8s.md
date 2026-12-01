@@ -344,7 +344,7 @@ until it has been reviewed on its own, so the dispatcher wakes as usual and the
 untried task writes a `skipped` row instead of running. Today
 `cleanup_status_snapshots`, `deactivate_expired_projects`, `xras_sweep`,
 `expiration_notices`, `refresh_allocation_state`, `account_requests_reconcile`,
-`xras_rename`, `xras_request_tickets`, `xras_notices` and `unix_group_masks` are live (`storage_quota_tickets` in shadow); `account_queue_digest` and
+`xras_rename`, `xras_request_tickets`, `xras_notices`, `unix_group_masks` and `storage_quota_tickets` are live; `account_queue_digest` and
 `directory_report` (dev runs it) are off (dev also turns off the mail and account-request tasks). Enabling one is a
 reviewable one-line commit; `xras_rename` also needs `XRAS_WRITE_ENABLED` in `tasks.env`,
 and `xras_request_tickets` its ticket levers and floor there (`XRAS_PHASE_C_AND_TICKETS.md` § 4).

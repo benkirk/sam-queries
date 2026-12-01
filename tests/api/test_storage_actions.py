@@ -128,6 +128,20 @@ class TestParameters:
         assert ncar.get_json()['facility_source'] == 'request'
         assert [a['projcode'] for a in _one(ncar)['actions']] == ['NPLN0001']
 
+    def test_facilities_is_an_alias(self, auth_client, status_session, monkeypatch):
+        monkeypatch.setenv(sd.FACILITIES_ENV, 'UNIV,WNA')
+        _store(status_session, expired=EXPIRED)
+        ncar = auth_client.get(URL, query_string={'resource': RES, 'facilities': 'NCAR'})
+        assert (ncar.get_json()['facilities'], ncar.get_json()['facility_source']) == (
+            ['NCAR'], 'request')
+        assert [a['projcode'] for a in _one(ncar)['actions']] == ['NPLN0001']
+
+    def test_an_unknown_parameter_is_400_naming_the_legal_ones(self, auth_client):
+        resp = auth_client.get(URL, query_string={'resource': RES, 'facilty': 'NCAR'})
+        assert resp.status_code == 400
+        assert 'facilty' in resp.get_json()['error']
+        assert resp.get_json()['parameters'] == ['resource', 'facility', 'facilities']
+
 
 class TestTheUsableGate:
 
@@ -155,6 +169,7 @@ class TestTheActions:
         assert [h['projcode'] for h in r['hidden']] == ['UHID0001']
         assert r['hidden'][0]['hidden_on'] == '2026-10-15'
         assert (r['counts']['expire'], r['counts']['hidden'], r['counts']['unverified']) == (2, 1, 1)
+        assert {row['resource'] for row in r['actions'] + r['hidden']} == {RES}
         up = next(a for a in r['actions'] if a['projcode'] == 'UPLN0001')
         assert (up['target_tib'], up['current_tib'], up['usage_tib'], up['days_since_end']) == (
             None, 4.0, 1.0, 200)

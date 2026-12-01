@@ -356,15 +356,21 @@ class DiskIngestMixin:
             return EXIT_ERROR
 
         # ---- 6d. --reconcile-directories: fix the links the report found -----
+        reconcile_failed = False
         if reconcile_directories:
             try:
                 with management_transaction(self.session):
                     envelope['directories'] = self._reconcile_directories(
                         report['categories']['unlinked_directory'])
             except Exception as exc:  # noqa: BLE001
-                self.console.print(
+                self.ctx.message_console.print(
                     f"[bold red]Directory reconcile failed: {exc}[/bold red]")
-                return EXIT_ERROR
+                # Rows resolved before this step, so --skip-errors still loads them (the
+                # lane stamps the file done on exit 2); the run exits 2 either way.
+                if not skip_errors:
+                    return EXIT_ERROR
+                reconcile_failed = True
+                envelope['directories_error'] = f'{type(exc).__name__}: {exc}'
 
         # ---- 7. Register the date before any tier-3 insert: summary rows FK it (InnoDB checks at statement
         # time) and an off-cadence date (Destor's Monday vs the Saturday GPFS cadence) has no row yet.
@@ -556,7 +562,7 @@ class DiskIngestMixin:
 
         envelope.update(written=True, created=n_created, updated=n_updated, errors=n_errors)
         self._emit_disk_report(report, envelope)
-        return EXIT_ERROR if (unexpected or n_errors) else EXIT_SUCCESS
+        return EXIT_ERROR if (unexpected or n_errors or reconcile_failed) else EXIT_SUCCESS
 
     def _reconcile_directories(self, items: list) -> dict:
         """Apply the report's reopen/rename/create actions; returns counts per action."""
