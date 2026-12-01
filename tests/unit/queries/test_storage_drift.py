@@ -202,10 +202,12 @@ class TestTheLoader:
             self, session, status_session, resource):
         from system_status.models import QuotaDriftItem
         from system_status.queries.quota_reports import prior_tickets
-        a, b, c = (_missing_quota(session, resource) for _ in range(3))
+        from system_status.queries.quota_reports import PRIOR_DAYS
+        a, b, c, d = (_missing_quota(session, resource) for _ in range(4))
+        old = -24 * (PRIOR_DAYS + 1)
         for alloc, ticket, why, hours in ((a, 'RC-1', 'superseded', 1), (a, 'RC-2', 'ticket_closed', 2),
                                           (b, 'RC-3', 'ticket_closed', 1), (b, 'RC-4', 'matched', 2),
-                                          (c, 'RC-5', 'cleared', 1)):
+                                          (c, 'RC-5', 'cleared', 1), (d, 'RC-6', 'ticket_closed', old)):
             status_session.add(QuotaDriftItem(
                 resource=resource.resource_name, account_id=alloc.account_id,
                 projcode='P', category='allocation_without_quota', target_tib=1.0,
