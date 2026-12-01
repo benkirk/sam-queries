@@ -10,7 +10,7 @@ stamps are naive UTC (this bind's); ``snapshot_date``, ``report_date`` and
 Plan: ``docs/plans/STORAGE_QUOTA_DRIFT.md``.
 """
 
-from sqlalchemy import Column, Date, DateTime, Float, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Column, Date, DateTime, Double, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects import mysql
 
 from ..base import SessionMixin, StatusBase
@@ -76,9 +76,10 @@ class QuotaDriftItem(StatusBase, SessionMixin):
     category = Column(String(32), nullable=False)
     #: ``single``, ``multi_fileset`` or ``subtree``.
     shape = Column(String(16))
-    sam_tib = Column(Float)
-    quota_tib = Column(Float)
-    target_tib = Column(Float, nullable=False)
+    #: Double, not Float: MySQL's 4-byte FLOAT cannot hold 30.40 exactly, and target_tib keys the item.
+    sam_tib = Column(Double)
+    quota_tib = Column(Double)
+    target_tib = Column(Double, nullable=False)
     #: One of :data:`DRIFT_ITEM_STATUSES`.
     status = Column(String(16), nullable=False)
     ticket_key = Column(String(32))
