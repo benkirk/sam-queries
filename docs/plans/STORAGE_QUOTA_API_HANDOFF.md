@@ -1,6 +1,6 @@
 # Storage quota actions API: handoff
 
-**Status: planned, not started.** Two PRs (F0, then F) under "PR F" of
+**Status: F0 in review (#989); F not started.** Two PRs (F0, then F) under "PR F" of
 `docs/plans/STORAGE_QUOTA_DRIFT.md`. Each branches from `origin/staging`, targets `staging`,
 and is reviewed by `SAMuel-reviewer` (`pr-review`) as that plan's working agreements say.
 Read `.claude/rules/webapp-api.md`, `notify-and-tasks.md`, `cli.md`, `testing.md` and
@@ -9,11 +9,11 @@ Read `.claude/rules/webapp-api.md`, `notify-and-tasks.md`, `cli.md`, `testing.md
 ## Progress
 
 - [ ] Ben answers the questions at the end (none blocks F0; the key gates F's grant)
-- [ ] PR F0: one drift read (refactor, no new surface)
+- [ ] PR F0: one drift read (refactor, no new surface): #989 open, in review
 - [ ] PR F: the lane sees hidden filesets (`.expired-*`) on every fileset root, the
   derivation carries it (`hidden`, `hidden_active`), `GET /api/v1/storage/actions`, and
   its `api-demo/` examples
-- [ ] Parent plan ticked and its "PR F" section pointed here; this file tracked by F0's first commit
+- [x] Parent plan ticked and its "PR F" section pointed here; this file tracked by F0's first commit
 
 ## Goal
 
