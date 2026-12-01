@@ -10,6 +10,7 @@ account's amount took its current value. States follow the rules table in
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Iterable, Optional
@@ -26,7 +27,11 @@ TICKETED = ('quota_mismatch', 'allocation_without_quota')
 STATES = ('ticket', 'review', 'in_grace', 'past_grace', 'changed')
 #: The quota source each resource's task trusts (the lane's hourly JSON sources).
 TRUSTED_SOURCES = {'Campaign_Store': 'glade-json', 'Destor': 'desc1-json'}
-_TIB_TOLERANCE = 0.01
+#: What is filed, and what the actions API returns by default; empty = every facility.
+FACILITIES_ENV = 'SAM_TASKS_STORAGE_FACILITIES'
+#: The ``external_ticket`` entity a resource's digest links to.
+ENTITY_TYPE = 'storage_quota_digest'
+TIB_TOLERANCE = 0.01
 
 
 @dataclass
@@ -100,6 +105,12 @@ def report_status(body: Optional[dict], today: date) -> ReportStatus:
                         reason='stale' if stale else 'filtered' if filtered else None)
 
 
+def automation_facilities() -> frozenset:
+    """``SAM_TASKS_STORAGE_FACILITIES``, upper-cased; empty means every facility."""
+    raw = os.environ.get(FACILITIES_ENV, '')
+    return frozenset(f.strip().upper() for f in raw.split(',') if f.strip())
+
+
 def shape_of(projcode: str, filesets: list[dict]) -> str:
     """``subtree`` when a descendant's fileset counts toward the allocation."""
     if any(f.get('projcode') not in (None, projcode) for f in filesets):
@@ -125,13 +136,13 @@ def _held_since(allocation, earlier) -> tuple[Optional[datetime], Optional[str]]
             amount = (amount or 0.0) + float(t.transaction_amount or 0.0)
         else:
             continue
-        if before is None or abs(amount - before) > _TIB_TOLERANCE:
+        if before is None or abs(amount - before) > TIB_TOLERANCE:
             last = t
     if last is None:
         return allocation.start_date, None
     if last.transaction_type == 'NEW' and earlier:
         prev, rest = earlier[0], earlier[1:]
-        if abs(replay_amount(prev.transactions) - float(allocation.amount)) <= _TIB_TOLERANCE:
+        if abs(replay_amount(prev.transactions) - float(allocation.amount)) <= TIB_TOLERANCE:
             return _held_since(prev, rest)
     when = last.creation_time
     if last.transaction_type == 'NEW' and allocation.start_date and allocation.start_date > when:
@@ -191,7 +202,7 @@ def derive(session: Session, report: dict, *, now: Optional[datetime] = None) ->
         item.end_date = alloc.end_date
         item.lead = project.lead.username if project.lead else None
         item.target_tib = float(alloc.amount)
-        if not alloc.is_active or abs(float(alloc.amount) - (raw.get('sam_tib') or 0)) > _TIB_TOLERANCE:
+        if not alloc.is_active or abs(float(alloc.amount) - (raw.get('sam_tib') or 0)) > TIB_TOLERANCE:
             continue
         item.held_since, item.change_comment = _held_since(alloc, _earlier_on_account(session, alloc))
         recent = item.held_since is not None and now - item.held_since <= timedelta(days=RECENT_DAYS)
@@ -218,3 +229,53 @@ def summarize(items: Iterable[DriftItem]) -> dict[str, dict[str, int]]:
         by_fac = out.setdefault(i.state, {})
         by_fac[i.facility or '-'] = by_fac.get(i.facility or '-', 0) + 1
     return out
+
+
+@dataclass
+class ResourcePlan:
+    """What one run owes one resource; built without writing anything."""
+
+    file: list = field(default_factory=list)          # DriftItems for the new digest
+    resolve: list = field(default_factory=list)       # (row, resolution)
+    keep: list = field(default_factory=list)          # rows still open
+    prior: dict[int, str] = field(default_factory=dict)
+    #: ``{account_id: open ticket key}``, or ``pending`` for a row mid-filing.
+    tickets: dict[int, str] = field(default_factory=dict)
+
+
+def plan_resource(items, open_rows, *, closed_tickets, matched_projcodes,
+                  scope: frozenset, pending=()) -> ResourcePlan:
+    """Reconcile filed rows against this run's derivation and pick the new digest.
+
+    ``pending`` accounts are mid-filing (a crash between create and stamp): never planned
+    again; the write phase links them by handle or drops them for the next run.
+    """
+    plan = ResourcePlan()
+    drifting = {i.account_id: i for i in items
+                if i.category in TICKETED and i.account_id is not None}
+    covered = set(pending)
+    for row in open_rows:
+        cur = drifting.get(row.account_id)
+        if cur is None:
+            plan.resolve.append((row, 'matched' if row.projcode in matched_projcodes
+                                 else 'cleared'))
+        elif cur.state == 'changed':
+            plan.keep.append(row)
+            covered.add(row.account_id)
+        elif abs((cur.target_tib or 0) - row.target_tib) > TIB_TOLERANCE:
+            plan.resolve.append((row, 'superseded'))
+            plan.prior[row.account_id] = row.ticket_key
+        elif row.ticket_key in closed_tickets:
+            plan.resolve.append((row, 'ticket_closed'))
+            plan.prior[row.account_id] = row.ticket_key
+        else:
+            plan.keep.append(row)
+            covered.add(row.account_id)
+    plan.tickets = {r.account_id: r.ticket_key for r in plan.keep
+                    if r.ticket_key not in closed_tickets}
+    plan.tickets.update({a: 'pending' for a in pending})
+    plan.file = sorted(
+        (i for i in items if i.state == 'ticket' and i.account_id not in covered
+         and (not scope or (i.facility or '').upper() in scope)),
+        key=lambda i: (i.facility or '', i.projcode))
+    return plan

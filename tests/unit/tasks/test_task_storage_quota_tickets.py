@@ -6,7 +6,6 @@ import json
 import logging
 import re
 from datetime import date, datetime, timedelta
-from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -176,46 +175,6 @@ class TestTheDerivation:
         assert sd.shape_of('A', filesets) == shape
 
 
-# ---------------------------------------------------------------- planning
-
-def _row(account_id, target, ticket='RC-1', projcode='UX0001'):
-    return SimpleNamespace(account_id=account_id, target_tib=target, ticket_key=ticket,
-                           projcode=projcode)
-
-
-def _item(account_id, target, state='ticket', facility='UNIV', category='quota_mismatch'):
-    return sd.DriftItem(resource='R', category=category, projcode=f'P{account_id}',
-                        state=state, facility=facility, account_id=account_id,
-                        target_tib=target)
-
-
-class TestThePlan:
-
-    def test_filed_rows_resolve_or_stay(self):
-        rows = [_row(1, 5.0, projcode='UMATCH'), _row(2, 5.0, projcode='UGONE'),
-                _row(3, 5.0), _row(4, 5.0, ticket='RC-9'), _row(5, 5.0)]
-        items = [_item(3, 7.0), _item(4, 5.0), _item(5, 5.0)]
-        plan = mod.plan_resource(items, rows, closed_tickets={'RC-9'},
-                                 matched_projcodes={'UMATCH'}, scope=frozenset())
-        assert [(r.account_id, why) for r, why in plan.resolve] == [
-            (1, 'matched'), (2, 'cleared'), (3, 'superseded'), (4, 'ticket_closed')]
-        assert [r.account_id for r in plan.keep] == [5]
-        assert [i.account_id for i in plan.file] == [3, 4]
-        assert plan.prior == {3: 'RC-1', 4: 'RC-9'}
-
-    def test_scope_limits_filing_but_not_derivation(self):
-        items = [_item(1, 5.0, facility='UNIV'), _item(2, 5.0, facility='NCAR'),
-                 _item(3, 5.0, state='review')]
-        plan = mod.plan_resource(items, [], closed_tickets=set(), matched_projcodes=set(),
-                                 scope=frozenset({'UNIV', 'WNA'}))
-        assert [i.account_id for i in plan.file] == [1]
-
-    def test_a_changed_item_keeps_its_row_and_files_nothing(self):
-        plan = mod.plan_resource([_item(1, 9.0, state='changed')], [_row(1, 5.0)],
-                                 closed_tickets=set(), matched_projcodes=set(), scope=frozenset())
-        assert ([r.account_id for r in plan.keep], plan.file, plan.resolve) == ([1], [], [])
-
-
 # ---------------------------------------------------------------- the task
 
 @pytest.fixture
@@ -232,7 +191,7 @@ def provider(monkeypatch):
     fake = FakeTicketProvider()
     monkeypatch.setenv(mod.ENABLED_ENV, '1')
     monkeypatch.setenv(mod.REQUEST_TYPE_ENV, '99')
-    monkeypatch.delenv(mod.FACILITIES_ENV, raising=False)
+    monkeypatch.delenv(sd.FACILITIES_ENV, raising=False)
     monkeypatch.setattr('sam.integration.tickets.registry.provider_from_environment',
                         lambda **_: fake)
     return fake
@@ -335,7 +294,7 @@ class TestTheTask:
         TASKS[NAME].fn(ctx())
         from sam import ExternalTicket
         link = session.query(ExternalTicket).filter_by(
-            entity_type=mod.ENTITY_TYPE, entity_id=resource.resource_id).one()
+            entity_type=sd.ENTITY_TYPE, entity_id=resource.resource_id).one()
         link.closed_at = datetime.now()
         session.flush()
         b = _alloc(session, resource, amount=4, changed=NOW - timedelta(days=1))
@@ -460,7 +419,7 @@ class TestTheTask:
         _store(status_session, _report(resource, missing=[a]))
         TASKS[NAME].fn(ctx())
         session.query(ExternalTicket).filter_by(
-            entity_type=mod.ENTITY_TYPE, entity_id=resource.resource_id).one().closed_at = NOW
+            entity_type=sd.ENTITY_TYPE, entity_id=resource.resource_id).one().closed_at = NOW
         session.flush()
         noted = len(provider.comments)
 

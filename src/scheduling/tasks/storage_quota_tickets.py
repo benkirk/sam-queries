@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
@@ -29,14 +28,11 @@ SCHEDULE = BusinessHourly(minute=30, tz='America/Denver')
 
 OPERATOR = 'task:storage_quota_tickets'
 ENABLED_ENV = 'STORAGE_QUOTA_TICKETS_ENABLED'
-FACILITIES_ENV = 'SAM_TASKS_STORAGE_FACILITIES'
 MAX_ENV = 'SAM_TASKS_STORAGE_TICKET_MAX_ITEMS'
 DEFAULT_MAX = 60
 #: Armed without it the RC desk's default type ("Add a user") would take the digest.
 REQUEST_TYPE_ENV = 'JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID'
-ENTITY_TYPE = 'storage_quota_digest'
 LEDGER_KIND = 'storage_quota_ticket'
-_TIB_TOLERANCE = 0.01
 
 
 class TicketWritesUnavailable(RuntimeError):
@@ -54,11 +50,6 @@ class DigestTooLarge(RuntimeError):
 def armed() -> bool:
     from sam.integration._config import config_bool
     return config_bool(ENABLED_ENV, False)
-
-
-def facilities() -> frozenset:
-    raw = os.environ.get(FACILITIES_ENV, '')
-    return frozenset(f.strip().upper() for f in raw.split(',') if f.strip())
 
 
 def ticket_handle(resource_id: int, day: date) -> str:
@@ -98,52 +89,6 @@ def matched_key(resource_id: int, ticket: str, pairs) -> str:
 def complete_key(resource_id: int, ticket: str, held: int) -> str:
     """Keyed on how many items the ticket has held, so an addendum re-arms it."""
     return f'storage_quota:{resource_id}:{ticket}:complete:{held}'
-
-
-@dataclass
-class ResourcePlan:
-    """What one run owes one resource; built without writing anything."""
-
-    file: list = field(default_factory=list)          # DriftItems for the new digest
-    resolve: list = field(default_factory=list)       # (row, resolution)
-    keep: list = field(default_factory=list)          # rows still open
-    prior: Dict[int, str] = field(default_factory=dict)
-
-
-def plan_resource(items, open_rows, *, closed_tickets, matched_projcodes,
-                  scope: frozenset, pending=()) -> ResourcePlan:
-    """Reconcile filed rows against this run's derivation and pick the new digest.
-
-    ``pending`` accounts are mid-filing (a crash between create and stamp): never planned
-    again; the write phase links them by handle or drops them for the next run.
-    """
-    from sam.queries.storage_drift import TICKETED
-    plan = ResourcePlan()
-    drifting = {i.account_id: i for i in items
-                if i.category in TICKETED and i.account_id is not None}
-    covered = set(pending)
-    for row in open_rows:
-        cur = drifting.get(row.account_id)
-        if cur is None:
-            plan.resolve.append((row, 'matched' if row.projcode in matched_projcodes
-                                 else 'cleared'))
-        elif cur.state == 'changed':
-            plan.keep.append(row)
-            covered.add(row.account_id)
-        elif abs((cur.target_tib or 0) - row.target_tib) > _TIB_TOLERANCE:
-            plan.resolve.append((row, 'superseded'))
-            plan.prior[row.account_id] = row.ticket_key
-        elif row.ticket_key in closed_tickets:
-            plan.resolve.append((row, 'ticket_closed'))
-            plan.prior[row.account_id] = row.ticket_key
-        else:
-            plan.keep.append(row)
-            covered.add(row.account_id)
-    plan.file = sorted(
-        (i for i in items if i.state == 'ticket' and i.account_id not in covered
-         and (not scope or (i.facility or '').upper() in scope)),
-        key=lambda i: (i.facility or '', i.projcode))
-    return plan
 
 
 def digest_context(resource: str, report, items, prior: Dict[int, str], *,
@@ -197,7 +142,7 @@ def storage_quota_tickets(ctx) -> TaskResult:
 
     now_local = to_local_naive(ctx.occurrence, _TZ)
     today = now_local.date()
-    scope = facilities()
+    scope = sd.automation_facilities()
     is_armed = armed()
     writing = is_armed and not ctx.dry_run
 
@@ -236,10 +181,10 @@ def storage_quota_tickets(ctx) -> TaskResult:
         open_rows = (ctx.status_session.query(QuotaDriftItem)
                      .filter(QuotaDriftItem.resource == name,
                              QuotaDriftItem.status.in_(('pending', 'filed'))).all())
-        links = tickets_for(ctx.sam_session, ENTITY_TYPE, [res.resource_id])
+        links = tickets_for(ctx.sam_session, sd.ENTITY_TYPE, [res.resource_id])
         closed = {t.ticket_key for t in links.get(res.resource_id, ()) if not t.is_active}
         matched = {m['projcode'] for m in body.get('categories', {}).get('matched', ())}
-        plan = plan_resource(items, [r for r in open_rows if r.status == 'filed'],
+        plan = sd.plan_resource(items, [r for r in open_rows if r.status == 'filed'],
                              closed_tickets=closed, matched_projcodes=matched, scope=scope,
                              pending={r.account_id for r in open_rows if r.status == 'pending'})
         # Later runs add to the day's digest; once HSG closes it, new items wait for tomorrow's.
@@ -300,7 +245,7 @@ def storage_quota_tickets(ctx) -> TaskResult:
                        recipient=Recipient(provider.destination, name='HSG', role='operator',
                                            channel=Channel.TICKET),
                        subject=subject, context=context or {},
-                       entity=(ENTITY_TYPE, res.resource_id), dedup_key=key,
+                       entity=(sd.ENTITY_TYPE, res.resource_id), dedup_key=key,
                        requested_by=OPERATOR)
 
     def comment(res, ticket: str, key: str, text: str) -> bool:
@@ -405,7 +350,7 @@ def storage_quota_tickets(ctx) -> TaskResult:
             provider, ledger, filed, handle=handle, render=lambda m=filed: notifier.preview(m),
             draft=lambda rendered, m=filed: TicketDraft(
                 handle=handle, summary=m.subject, body=rendered.text, kind=STORAGE_QUOTA_KIND),
-            target=LinkTarget(ENTITY_TYPE, res.resource_id, OPERATOR),
+            target=LinkTarget(sd.ENTITY_TYPE, res.resource_id, OPERATOR),
             session_factory=sam_factory, label=f'{res.resource_name} digest')
         with status_factory() as s:
             live = s.query(QuotaDriftItem).filter(
