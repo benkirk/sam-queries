@@ -14,7 +14,7 @@ each piece lands.
 - [x] PR A: lane and CLI (live Destor, facility, upload), #984
 - [x] PR C: the task, in shadow (`SAM_TASKS_STORAGE_FACILITIES=UNIV,WNA` ships here, so the
   shadow detail is what arming would file; PR D flips the lever and sets the request type)
-- [ ] PR D: arm production (needs the Jira destination from Ben)
+- [ ] PR D: arm production, #993
 - [ ] PR F (next, after a day's soak): the actions API for HSG, in two PRs, F0 (one drift
   read) then F; plan: `docs/plans/STORAGE_QUOTA_API_HANDOFF.md`
 - [x] PR E: `sam-admin storage drift` (`--report FILE` reads one report without the status DB)
@@ -227,11 +227,16 @@ Steps 1 and 2 land before PR D so the first digest is not padded with SAM-side g
 
 ## PR D: arm production
 
-`helm/values.yaml` only: `STORAGE_QUOTA_TICKETS_ENABLED=1`, `JIRA_STORAGE_QUOTA_*`,
+`helm/values.yaml`: `STORAGE_QUOTA_TICKETS_ENABLED=1`, `JIRA_STORAGE_QUOTA_*`,
 `SAM_TASKS_STORAGE_FACILITIES=UNIV,WNA`. Files on RC "General help" (request type 31, where
 HSG took the Fall CHAP filesets as RC-41124), label `sam-storage-quota`. The first armed digest
 is 9 UNIV items (2026-12-01: 6 creates, 3 adjusts; HSG's 2026-11-30 work cleared the rest of
-the 28 first counted).
+the 28 first counted). Disarming is the lever back to `"0"` plus the three gates that pin
+it (`test_helm_jira_levers.py`, the task test, `test-cronjob-render.sh`).
+
+Also `containers/ncar-hpc-deploy/etc/schedule`: prod's `accounting-disk` passes
+`--reconcile-directories`. It runs Quasar, Campaign_Store and Destor, each on its next
+weekly usage file; Phase 0.1 came from the quota reports and linked no Quasar path.
 
 ## PR E: visibility
 
