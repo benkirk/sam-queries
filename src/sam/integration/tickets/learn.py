@@ -1,5 +1,5 @@
-"""Hourly ticket upkeep for account requests: learn the keys of tickets a mail
-filed, then refresh the status of open ones. Reads only.
+"""Ticket upkeep for account requests, on every ``account_requests_reconcile`` pass:
+learn the keys of tickets a mail filed, then refresh the status of open ones. Reads only.
 
 Fail-open twice, like ``xras_api/comments.py``: no provider or unconfigured is
 ``skipped`` before any row; the tracker failing mid-loop stops the pass, keeps
@@ -28,8 +28,8 @@ logger = logging.getLogger(__name__)
 REQUESTED_BY = 'task:account_requests_reconcile'
 #: A ticket mail older than this is not looked for; the desk never ingested it.
 MAX_AGE_DAYS = 60
-#: An open ticket is re-read on every hourly run. Under an hour on purpose:
-#: stamps are the slot clock, exactly 60 min apart, and `<` would skip every other run.
+#: An open ticket is re-read about hourly. Under an hour on purpose: stamps are the
+#: slot clock, so at exactly 60 min a `<` would push the re-read to the next slot.
 STALE_AFTER = timedelta(minutes=50)
 #: Reads per pass, each half; a pasted roster is easily 40 open tickets.
 DEFAULT_LOOKUP_MAX = 50

@@ -2,7 +2,7 @@
 mints ``DRY-<handle>`` as the key, so a deployment with no tracker (samuel-dev)
 runs the whole filing path, links and ledger rows included, without posting.
 
-Not in ``registry.PROVIDERS``: the hourly learn and refresh read every provider
+Not in ``registry.PROVIDERS``: the learn and refresh pass reads every provider
 there, and this one has nothing to read. It files from tasks only; the webapp's
 interactive build refuses it, so account tickets can never land here.
 """

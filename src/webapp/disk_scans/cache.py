@@ -97,7 +97,7 @@ def cached_scan(
     short-TTL explorer permutations, ``'default'`` (the passive/landing path)
     otherwise. *database* is the CNPG database the query targets; it's part of
     the key so collection-name collisions across databases (e.g. a schema named
-    the same in ``campaign`` and ``desc1``) never share a cache entry.
+    the same in ``campaign`` and ``destor``) never share a cache entry.
     """
     if _CACHE.adapter(bucket) is None:
         return compute()

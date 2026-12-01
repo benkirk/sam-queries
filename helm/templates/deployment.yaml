@@ -174,7 +174,7 @@ spec:
                 key: token
           {{- end }}
           {{- if .Values.webapp.jiraCredentials.enabled }}
-          # Help-desk tickets. WARNING: Also needed by the CronJob (the hourly learn).
+          # Help-desk tickets. WARNING: Also needed by the CronJob (the ticket learn pass).
           - name: JIRA_TOKEN
             valueFrom:
               secretKeyRef:

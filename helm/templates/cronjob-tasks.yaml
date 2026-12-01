@@ -216,7 +216,7 @@ spec:
                     name: {{ .Values.webapp.name }}-xras-api-credentials
                     key: token
               {{- end }}
-              # Help-desk tickets (account_requests_reconcile's hourly learn/refresh).
+              # Help-desk tickets (account_requests_reconcile's learn/refresh pass).
               # READS ONLY. WARNING: never list the webapp's JIRA_WRITE_ENABLED or
               # TICKET_PROVIDER here. The two task writers, xras_request_tickets and
               # storage_quota_tickets, get theirs in tasks.env (dev: TICKET_PROVIDER=dry-run). Asserted by

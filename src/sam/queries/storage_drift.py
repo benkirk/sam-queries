@@ -3,10 +3,10 @@
 Facility-blind: every facility's items are derived, listed and counted; what is filed
 is the caller's lever. Each mismatch or missing-quota item is re-checked against live
 SAM (allocation still active, amount unchanged since the report) and dated by when the
-account's amount took its current value. States follow the rules table in
-``docs/plans/STORAGE_QUOTA_DRIFT.md``: ``ticket``, ``review``, ``in_grace``,
-``past_grace``, and ``changed`` for an item SAM moved since the report. Also the report
-gate, the ticket plan and ``load_resource``, the one read the task, CLI and API share.
+account's amount took its current value. States (``STATES``) follow the rules table in
+``docs/plans/STORAGE_QUOTA_DRIFT.md``, plus ``changed`` for an item SAM moved since the
+report and ``hidden`` / ``hidden_active`` from the lane's probe. Also the report gate, the
+ticket plan and ``load_resource``, the one read the task, CLI and API share.
 """
 
 from __future__ import annotations

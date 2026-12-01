@@ -17,7 +17,7 @@ from sam.caching import CacheBase
 
 _CacheInfo = namedtuple('CacheInfo', ['hits', 'misses', 'maxsize', 'currsize'])
 
-_DEFAULT_TTL = 600  # seconds; mirrors flask-cache CACHE_DEFAULT_TIMEOUT
+_DEFAULT_TTL = 600  # seconds, the adapter's own default (CACHE_DEFAULT_TIMEOUT is 300)
 
 
 class RedisChartCache(CacheBase):

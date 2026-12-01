@@ -93,8 +93,8 @@ def create_app(*, config_overrides: dict | None = None):
     # real client, which is what makes Flask-Limiter's per-IP limiting honest.
     # WARNING: N must be the EXACT number of trusted proxies appending to
     # X-Forwarded-For. Too high and ProxyFix trusts an attacker-supplied entry,
-    # letting a client spoof its IP -- hence the default of 1, tuned via
-    # PROXYFIX_X_FOR once the real chain is confirmed from the access log's xff.
+    # letting a client spoof its IP. The default of 1 is the depth measured on
+    # traefik-external (docs/plans/implemented/TRAEFIK_INGRESS.md); PROXYFIX_X_FOR overrides.
     from werkzeug.middleware.proxy_fix import ProxyFix
     _pf_for = int(os.environ.get('PROXYFIX_X_FOR', '1'))
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=_pf_for, x_proto=1, x_host=1, x_prefix=1)
@@ -179,8 +179,8 @@ def create_app(*, config_overrides: dict | None = None):
 
     # CSRF protection (Flask-WTF). HTMX requests carry the token via the
     # hx-headers attribute on <body> in dashboards/base.html; plain forms
-    # embed a hidden csrf_token input. Basic-auth M2M routes are exempted
-    # at the view with @csrf.exempt.
+    # embed a hidden csrf_token input. Machine-to-machine API routes are exempted
+    # at the view with @csrf.exempt (some also accept a session; each says why).
     csrf.init_app(app)
 
     from flask_wtf.csrf import CSRFError
@@ -284,7 +284,7 @@ def create_app(*, config_overrides: dict | None = None):
             )
         if total_ms > 5000:
             # Fields stay AFTER the method/path so the watch's path parse
-            # (cirrus_watch.sh) is preserved. rest = total - cpu - Σdb - pool - wait.
+            # (cirrus_watch.sh) is preserved. rest = total - cpu - Σdb - pool.
             app.logger.warning(
                 'Slow request: %.1f ms  %s %s  (%s)  rid=%s',
                 total_ms, request.method, request.path, fields, request_id,

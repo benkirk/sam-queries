@@ -144,7 +144,7 @@ def storage_quota_tickets(ctx) -> TaskResult:
         detail['resources'][name] = rd
         if drift.resource_id is None or status.reason in ('missing', 'stale'):
             rd['stale'] = True
-            failures += is_armed     # in shadow, before the lane's first upload, detail only
+            failures += is_armed     # in shadow a missing report is detail only
             ctx.logger.warning('%s: no %s report within %d days', name, source, sd.STALE_DAYS)
             continue
         if status.reason is not None:            # filtered, or any reason the gate adds later
