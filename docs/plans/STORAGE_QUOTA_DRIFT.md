@@ -5,14 +5,15 @@ each piece lands.
 
 ## Progress
 
-- [ ] Phase 0.0 baseline: Ben refreshes local dev from prod
-- [ ] Phase 0.1 `01_link_directories.sql` written, rehearsed, applied by Ben
+- [x] Phase 0.0 baseline: Ben refreshed local dev from prod (2026-11-30)
+- [ ] Phase 0.1 `01_link_directories.sql` written and rehearsed (counts match the report); Ben applies
 - [ ] Phase 0.2 `02_add_missing_allocations.sql` (after Ben marks the seven)
 - [ ] Phase 0.3 worksheet, then `03_accept_old_drift.sql` (after Ben marks it)
-- [x] PR B: report storage and upload endpoint (the item lifecycle column is `status`:
+- [x] PR B: report storage and upload endpoint, #983 (the item lifecycle column is `status`:
   pending, filed, resolved; items also carry `shape` and `prior_ticket_key`)
-- [ ] PR A: lane and CLI (live Destor, facility, upload)
-- [ ] PR C: the task, in shadow
+- [x] PR A: lane and CLI (live Destor, facility, upload), #984
+- [x] PR C: the task, in shadow (`SAM_TASKS_STORAGE_FACILITIES=UNIV,WNA` ships here, so the
+  shadow detail is what arming would file; PR D flips the lever and sets the request type)
 - [ ] PR D: arm production (needs the Jira destination from Ben)
 - [ ] PR E: `sam-admin storage drift`
 
@@ -48,7 +49,9 @@ with no project. Destor: 13 matched, 0 mismatches, WYOM0275 has a quota and no a
 ## Decisions (Ben, 2026-11-30)
 
 - The lane uploads its report to SAMuel; a k8s scheduled task files the tickets.
-- One digest ticket per run per resource, not one per project.
+- One digest ticket per day per resource, not one per project. The task runs hourly in
+  business hours (HSG's quota file refreshes hourly) and comments later same-day items onto
+  the day's ticket (Ben, 2026-11-30, revising "one per run" with a daily run).
 - Ticket only "quota differs" and "allocation has no quota", and only for recent changes
   (90 days). Older drift is a SAM-side review list. Expired quotas are reported only,
   split by the 90-day access policy; cleanup tickets are a later phase.
@@ -189,7 +192,8 @@ Steps 1 and 2 land before PR D so the first digest is not padded with SAM-side g
   still active, amount unchanged since the report). The facility lever is applied by the
   task at filing time only, so the task `detail` and the CLI listing always show the
   lab and CSL picture too.
-- `src/scheduling/tasks/storage_quota_tickets.py`, weekdays 08:30 Mountain,
+- `src/scheduling/tasks/storage_quota_tickets.py`, hourly at :30 08:30-17:30 weekdays Mountain
+  (Ben, 2026-11-30: one digest a day per resource, later runs comment new items onto it),
   `needs=('sam','status')`. Modeled on `xras_request_tickets.py`. Per resource:
   1. Take the latest report from the trusted source; a report older than 3 days fails the run.
   2. Filter by `SAM_TASKS_STORAGE_FACILITIES` (empty = all).

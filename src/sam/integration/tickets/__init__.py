@@ -10,13 +10,13 @@ from sam.integration.tickets.base import (ACCOUNT_KIND, DEFAULT_AUTOMATION_NOTE,
                                           TicketNotConfigured, TicketProvider,
                                           TicketRef, TicketRejected,
                                           TicketSourceUnavailable,
-                                          XRAS_REQUEST_KIND)
+                                          STORAGE_QUOTA_KIND, XRAS_REQUEST_KIND)
 from sam.integration.tickets.models import ExternalTicket
 
 __all__ = [
     'ACCOUNT_KIND', 'DEFAULT_AUTOMATION_NOTE', 'ExternalTicket', 'HPC_GROUP_KIND', 'KINDS',
     'TicketDraft',
     'TicketNotConfigured',
-    'TicketProvider', 'TicketRef', 'TicketRejected', 'TicketSourceUnavailable',
-    'XRAS_REQUEST_KIND',
+    'STORAGE_QUOTA_KIND', 'TicketProvider', 'TicketRef', 'TicketRejected',
+    'TicketSourceUnavailable', 'XRAS_REQUEST_KIND',
 ]

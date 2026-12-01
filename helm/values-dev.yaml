@@ -139,5 +139,8 @@ tasks:
     TICKET_PROVIDER: "dry-run"
     JIRA_WRITE_ENABLED: "0"
     SAM_TASKS_XRAS_TICKETS_SINCE: ""
+    # storage_quota_tickets runs in shadow, as in prod; arming it here files through dry-run.
+    STORAGE_QUOTA_TICKETS_ENABLED: "0"
+    SAM_TASKS_STORAGE_FACILITIES: "UNIV,WNA"
     # Equals webapp.env's: the sweep warms NSF awards and creates missing contracts.
     XRAS_AUTO_CONTRACTS: "1"

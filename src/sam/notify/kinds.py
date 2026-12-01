@@ -273,6 +273,16 @@ NOTIFICATION_KINDS: Mapping[str, NotificationKind] = _by_key(
         facility_aware=False,
         family='account',
     ),
+    # HSG's digest of recent storage quota drift, one per resource per day, filed and
+    # commented by the `storage_quota_tickets` task (never mailed). Text-only.
+    NotificationKind(
+        key='storage_quota_ticket',
+        label='Storage quota drift ticket (HSG)',
+        template_base='storage_quota_ticket',
+        default_subscribed=True,
+        facility_aware=False,
+        family='task',
+    ),
     # NUSD's ticket for an operator's add/remove over an adhoc unix group
     # (docs/plans/UNIX_GROUP_MASK.md section 5): SAM made the change locally and
     # upstream has to follow. Text-only, keyed on the mask row alone.
