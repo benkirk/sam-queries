@@ -48,14 +48,21 @@ def _split_labels(raw: str) -> Tuple[str, ...]:
     return tuple(x for x in re.split(r'[\s,]+', raw) if x)
 
 
+def _split_names(raw: str) -> Tuple[str, ...]:
+    """Commas only: a component name may hold spaces."""
+    return tuple(x.strip() for x in raw.split(',') if x.strip())
+
+
 @dataclass(frozen=True)
 class JiraKind:
     """Where one :data:`KINDS` name files: ``JIRA_<KIND>_{SERVICE_DESK_ID,
-    REQUEST_TYPE_ID,LABELS}``, each falling back to the unsuffixed default."""
+    REQUEST_TYPE_ID,LABELS}``, each falling back to the unsuffixed default, and
+    ``JIRA_<KIND>_COMPONENTS``, the kind's alone (the queue a ticket lands in)."""
 
     service_desk_id: str
     request_type_id: str
     labels: Tuple[str, ...]
+    components: Tuple[str, ...] = ()
 
     @classmethod
     def from_environment(cls, kind: str, default: 'JiraKind') -> 'JiraKind':
@@ -64,11 +71,12 @@ class JiraKind:
         return cls(
             service_desk_id=config_str(f'{prefix}SERVICE_DESK_ID', '') or default.service_desk_id,
             request_type_id=config_str(f'{prefix}REQUEST_TYPE_ID', '') or default.request_type_id,
-            labels=_split_labels(labels) if labels else default.labels)
+            labels=_split_labels(labels) if labels else default.labels,
+            components=_split_names(config_str(f'{prefix}COMPONENTS', '')))
 
     def summary(self) -> Dict[str, str]:
         return {'service_desk': self.service_desk_id, 'request_type': self.request_type_id,
-                'labels': ', '.join(self.labels)}
+                'labels': ', '.join(self.labels), 'components': ', '.join(self.components)}
 
 
 @dataclass(frozen=True)
@@ -332,6 +340,7 @@ class JiraServiceDeskProvider(TicketProvider):
         status = ((data.get('currentStatus') or {}).get('status') or '')
         logger.info('jira: filed %s (%s)', key, draft.handle)
         self._add_labels(key, tuple(dict.fromkeys(spec.labels + draft.labels)))
+        self._set_components(key, spec.components)
         self.post_automation_note(key, draft)
         return TicketRef(key=key, url=self.browse_url(key), status=status, closed=False)
 
@@ -344,6 +353,16 @@ class JiraServiceDeskProvider(TicketProvider):
                                 {'update': {'labels': [{'add': x} for x in labels]}})
         except TicketSourceUnavailable as exc:
             logger.warning('jira: labels on %s failed: %s', key, exc)
+
+    def _set_components(self, key: str, components: Tuple[str, ...]) -> None:
+        """Best-effort, like the labels: replaces the request type's default (RC: NUSD)."""
+        if not components:
+            return
+        try:
+            self.transport.send('PUT', f'/rest/api/2/issue/{quote(key)}',
+                                {'fields': {'components': [{'name': c} for c in components]}})
+        except TicketSourceUnavailable as exc:
+            logger.warning('jira: components on %s failed: %s', key, exc)
 
     def comment(self, key: str, text: str, *, internal: bool = True) -> None:
         self.guard_write()

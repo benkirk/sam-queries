@@ -86,6 +86,12 @@ class TestKinds:
         monkeypatch.setenv('JIRA_ACCOUNT_LABELS', 'x y')
         assert JiraConfig.from_environment().for_kind('account') == JiraKind('3', '21', ('x', 'y'))
 
+    def test_components_are_the_kinds_alone(self, monkeypatch):
+        monkeypatch.setenv('JIRA_STORAGE_QUOTA_COMPONENTS', 'HSG, Data Support')
+        cfg = JiraConfig.from_environment()
+        assert cfg.for_kind('storage_quota').components == ('HSG', 'Data Support')
+        assert cfg.for_kind('account').components == ()
+
     def test_a_directly_built_config_resolves_kinds_from_its_defaults(self):
         cfg = JiraConfig(service_desk_id='7', request_type_id='8', labels=('l',))
         assert cfg.for_kind('account') == JiraKind('7', '8', ('l',))
@@ -97,7 +103,7 @@ class TestKinds:
 
     def test_the_summary_carries_every_kind(self):
         defaults = {'service_desk': '3', 'request_type': '20',
-                    'labels': 'sam-account-request'}
+                    'labels': 'sam-account-request', 'components': ''}
         assert JiraConfig().summary()['kinds'] == {'account': defaults,
                                                    'xras_request': defaults,
                                                    'hpc_group': defaults,
@@ -151,6 +157,21 @@ class TestCreate:
         body = mock.call_args_list[0][1]['json']
         assert (body['serviceDeskId'], body['requestTypeId']) == ('9', '77')
         assert mock.call_args_list[1][1]['json'] == {'update': {'labels': [{'add': 'per-kind'}]}}
+
+    def test_components_replace_the_default_after_the_labels(self):
+        kinds = {'account': JiraKind('3', '31', ('l',), ('HSG',))}
+        provider, mock = _provider(_response(201, {'issueKey': 'RC-1'}), _response(204),
+                                   _response(204), _response(201, {}), kinds=kinds)
+        provider.create(DRAFT)
+        assert [c[0][0] for c in mock.call_args_list] == ['POST', 'PUT', 'PUT', 'POST']
+        assert mock.call_args_list[2][1]['json'] == {'fields': {'components': [{'name': 'HSG'}]}}
+
+    def test_a_failed_component_never_fails_the_create(self):
+        kinds = {'account': JiraKind('3', '31', ('l',), ('HSG',))}
+        provider, _ = _provider(_response(201, {'issueKey': 'RC-9'}), _response(204),
+                                _response(400, {'errors': {'components': 'no such'}}),
+                                _response(201, {}), kinds=kinds)
+        assert provider.create(DRAFT).key == 'RC-9'
 
     def test_an_unknown_kind_raises_before_any_call(self):
         provider, mock = _provider()
