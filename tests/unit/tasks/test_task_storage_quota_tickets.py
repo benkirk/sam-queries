@@ -452,6 +452,27 @@ class TestTheTask:
                               [(a.account_id, float(a.amount)) for a in allocs])
         assert session.query(NotificationLog).filter_by(dedup_key=key, status='sent').count() == 1
 
+    def test_a_closed_ticket_resolves_its_rows_without_a_comment(
+            self, session, status_session, resource, ctx, provider, monkeypatch):
+        """N3: a desk that refuses comments on a closed ticket cannot hold rows open."""
+        from sam import ExternalTicket
+        a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))
+        _store(status_session, _report(resource, missing=[a]))
+        TASKS[NAME].fn(ctx())
+        session.query(ExternalTicket).filter_by(
+            entity_type=mod.ENTITY_TYPE, entity_id=resource.resource_id).one().closed_at = NOW
+        session.flush()
+        noted = len(provider.comments)
+
+        def refuse(*a, **kw):
+            raise RuntimeError('ticket is closed')
+        monkeypatch.setattr(provider, 'comment', refuse)
+        _store(status_session, _report(resource, matched=[a]))
+        result = TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=1)))
+        assert result.partial_failures == 0
+        assert [(r.status, r.resolution) for r in _rows(status_session)] == [('resolved', 'matched')]
+        assert len(provider.comments) == noted
+
     @pytest.mark.parametrize('kind', ['missing', 'stale', 'filtered'])
     def test_in_shadow_a_missing_stale_or_filtered_report_is_detail_only(
             self, session, status_session, resource, ctx, monkeypatch, kind):

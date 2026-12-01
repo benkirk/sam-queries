@@ -318,7 +318,7 @@ def storage_quota_tickets(ctx) -> TaskResult:
         ledger.record(msg, status='sent', transport=provider.name, detail=ticket)
         return True
 
-    for res, report, plan, pending, day_key, _ in work:
+    for res, report, plan, pending, day_key, closed in work:
         rd = detail['resources'][res.resource_name]
         rd.update(filed=None, comments=0, recovered=0)
         with status_factory() as s:
@@ -342,6 +342,11 @@ def storage_quota_tickets(ctx) -> TaskResult:
             by_ticket.setdefault(row.ticket_key, []).append((row, why))
         done, blocked = [], set()
         for ticket, rows in by_ticket.items():
+            if ticket in closed:
+                # HSG often fixes and closes before the next report shows it; the desk may
+                # refuse a comment there, which would hold the rows open for ever.
+                done.extend(rows)
+                continue
             lines = [f'- {r.projcode}: ' + ('quota now matches SAM' if why == 'matched'
                      else 'no longer drifting (allocation ended or changed)' if why == 'cleared'
                      else f'SAM target changed from {r.target_tib:g} TiB; it is asked again'
