@@ -18,6 +18,17 @@ each piece lands.
 - [ ] PR F (next, after a day's soak): the actions API for HSG, in two PRs, F0 (one drift
   read) then F; plan: `docs/plans/STORAGE_QUOTA_API_HANDOFF.md`
 - [x] PR E: `sam-admin storage drift` (`--report FILE` reads one report without the status DB)
+- [x] The queue, #998: a digest is filed with Component NUSD like every RC request, then set to
+  HSG by one edit (`JIRA_STORAGE_QUOTA_COMPONENTS`); the other three kinds belong to NUSD
+- [ ] After #998 reaches prod: read the next digest's Jira history for a Component change by
+  `rc-sam-bot` (its right to edit Component is inferred from its label edit on RC-41142)
+
+## Fix later (another branch)
+
+- [ ] 2026-12-01, `src/webapp/utils/config_inspect.py` and `configuration_card.html`: the Admin
+  Configuration card reads the webapp's environment, so the task-filed kinds (`storage_quota`,
+  `xras_request`) show the webapp defaults (type 20, `sam-account-request`), and a kind's
+  components are shown nowhere
 
 ## Working agreements
 

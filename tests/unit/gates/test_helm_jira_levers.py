@@ -74,7 +74,8 @@ class TestTheCronJobWritesThroughOneTaskOnly:
         """Prod's tasks.env already arms Jira writes; the lever alone returns it to shadow."""
         env = _values()['tasks']['env']
         assert (env['STORAGE_QUOTA_TICKETS_ENABLED'], env['JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID'],
-                env['JIRA_STORAGE_QUOTA_LABELS']) == ('1', '31', 'sam-storage-quota')
+                env['JIRA_STORAGE_QUOTA_LABELS'], env['JIRA_STORAGE_QUOTA_COMPONENTS']) == (
+            '1', '31', 'sam-storage-quota', 'HSG')
         assert 'storage_quota_tickets' not in env['SAM_TASKS_DISABLED'].split(',')
 
     def test_storage_quota_tickets_stays_in_shadow_on_dev(self):
