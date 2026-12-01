@@ -61,22 +61,23 @@ def status_session():
 _DURATION_DAYS = {'d': 1, 'w': 7, 'm': 30, 'y': 365}
 
 
-def parse_duration_days(spec: str, option: str) -> int:
-    """``'90'``, ``'90d'``, ``'2w'``, ``'6m'`` (30 d), ``'3y'`` (365 d) or ``'12h'`` as whole days.
+def parse_duration_days(spec: str, option: str, *, hours: bool = False) -> int:
+    """``'90'``, ``'90d'``, ``'2w'``, ``'6m'`` (30 d) or ``'3y'`` (365 d) as whole days.
 
-    Hours round up: ``12h`` means "today", never a window of no days.
+    ``hours=True`` (a look-back window) also takes ``'12h'``, rounded up: "today", never
+    a window of no days. Off by default: an expiry given in hours must not become a day.
     """
     import click
 
     s = (spec or '').strip().lower()
-    hours = s.endswith('h')
+    in_hours = hours and s.endswith('h')
     unit = _DURATION_DAYS.get(s[-1:], None) if s else None
-    digits = s[:-1] if unit or hours else s
+    digits = s[:-1] if unit or in_hours else s
     try:
-        n = (int(digits) + 23) // 24 if hours else int(digits) * (unit or 1)
+        n = (int(digits) + 23) // 24 if in_hours else int(digits) * (unit or 1)
     except ValueError:
-        raise click.BadParameter(
-            f"{option} must be N, Nd, Nh, Nw, Nm or Ny (e.g. 1y), got: {spec!r}")
+        forms = 'N, Nd, Nh, Nw, Nm or Ny' if hours else 'N, Nd, Nw, Nm or Ny'
+        raise click.BadParameter(f"{option} must be {forms} (e.g. 1y), got: {spec!r}")
     if n < 1:
         raise click.BadParameter(f"{option} must be at least one day")
     return n

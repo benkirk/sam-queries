@@ -43,7 +43,7 @@ def resolve_accounting_dates(
     if today_flag:
         return today, today
     if last:
-        n = parse_duration_days(last, '--last')
+        n = parse_duration_days(last, '--last', hours=True)
         return today - timedelta(days=n - 1), today
     if date_str:
         d = date.fromisoformat(date_str)

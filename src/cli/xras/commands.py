@@ -315,7 +315,7 @@ class XrasCommand(BaseCommand):
     def _repost_wait(self, last, since, until, episodes) -> int:
         """Refusal episodes and their waits (read-only). An empty window exits 0."""
         until = until or datetime.now()
-        since = since or until - timedelta(days=parse_duration_days(last or '180d', '--last'))
+        since = since or until - timedelta(days=parse_duration_days(last or '180d', '--last', hours=True))
         payload = builders.build_repost_wait(self.session, since=since, until=until,
                                              include_episodes=episodes)
         return self.emit(payload, display.display_repost_wait)
@@ -484,7 +484,7 @@ class XrasCommand(BaseCommand):
         """
         start_date = None
         if last:
-            start_date = datetime.now() - timedelta(days=parse_duration_days(last, '--last'))
+            start_date = datetime.now() - timedelta(days=parse_duration_days(last, '--last', hours=True))
 
         return {
             'status': list(status) or None,
