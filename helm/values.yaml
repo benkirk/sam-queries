@@ -484,8 +484,8 @@ webapp:
     JIRA_PROJECT_KEY: "RC"
     # Desk / type / labels are the defaults for every ticket kind (KINDS in
     # sam/integration/tickets/base.py); JIRA_<KIND>_{SERVICE_DESK_ID,REQUEST_TYPE_ID,LABELS}
-    # overrides one kind, e.g. JIRA_ACCOUNT_REQUEST_TYPE_ID. The CronJob forwards none of
-    # these; a task's kind is set in tasks.env.
+    # overrides one kind, e.g. JIRA_ACCOUNT_REQUEST_TYPE_ID; JIRA_<KIND>_COMPONENTS (no default)
+    # sets its queue. The CronJob forwards none of these; a task's kind is set in tasks.env.
     JIRA_SERVICE_DESK_ID: "3"
     # Desk 3 (RC) request types, read 2026-10-15 from /rest/servicedeskapi/servicedesk/3/requesttype:
     #   18 Allocations, 19 Feedback, 20 Add a user, 22 Core-hours refund, 25 Scratch quota
@@ -827,6 +827,8 @@ tasks:
     # RC desk "General help" (31), where HSG took the Fall CHAP filesets (RC-41124).
     JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID: "31"
     JIRA_STORAGE_QUOTA_LABELS: "sam-storage-quota"
+    # The queue: General help defaults to Component NUSD; set after create (comma-separated).
+    JIRA_STORAGE_QUOTA_COMPONENTS: "HSG"
     # The facilities it files for (comma-separated, empty = all); every facility is still
     # derived and counted in detail. CSL and lab allocations span project trees.
     SAM_TASKS_STORAGE_FACILITIES: "UNIV,WNA"
