@@ -13,7 +13,7 @@ One tier is gated **off** by default and runs only when asked for:
 
 | tier | size | command | what it is |
 |---|---|---|---|
-| `perf` | 57 | `pytest -m perf -n 0` (or `make perf`) | query-count and latency baselines |
+| `perf` | 87 | `pytest -m perf -n 0` (or `make perf`) | query-count and latency baselines |
 
 `perf` **requires** `-n 0`: `pytest-benchmark` is disabled under xdist, and a
 query-count baseline is meaningless under concurrent load. The XRAS audit-row
@@ -214,30 +214,25 @@ Recurrence of the specific performance bugs profiling in `utils/profiling/` foun
 - **Per-project loop fanout** on the user dashboard (288 queries → 36)
 - **Duplicate allocation fetches** (two full passes → one + Python aggregation)
 
-### Three Test Files
+### The Test Files
 
-**`test_query_counts.py`** — 9 function-level tests. Each calls a query
-function, counts SQL queries via SQLAlchemy engine events, and asserts
-the count stays at or below a baseline from `baselines.json`.
+**`test_query_counts.py`** — function-level. Each test calls a query function,
+counts SQL statements via SQLAlchemy engine events, and asserts the count stays
+at or below its limit in `baselines.json`.
 
-**`test_route_query_counts.py`** — 7 route-level tests. Hit actual
-Flask routes via `auth_client.get(...)` and count ALL queries through
-the full stack (data fetch + template render + JSON serialization).
-These catch lazy-load regressions invisible to function-level tests.
+**`test_route_query_counts.py`** — route-level. Each test hits a Flask route
+via `auth_client.get(...)` and counts every statement through the full stack
+(data fetch + template render + JSON serialization). These catch lazy-load
+regressions invisible to function-level tests.
 
-| Route | Measured | Baseline | Guards against |
-|-------|----------|----------|----------------|
-| `GET /user/` | 45 | 65 | Cascade-suppression regression |
-| `GET /allocations/` | 13 | 20 | Summary pipeline |
-| `GET /allocations/?show_usage=true` | 54 | 80 | The 52K-query N+1 scenario |
-| `GET /admin/htmx/organizations-card` | 311 | 450 | Template cascade explosion |
-| `GET /admin/htmx/institutions-fragment` | 13 | 25 | Institution list load |
-| `GET /admin/htmx/institutions-fragment?show_users_projects=1` | 130 | 200 | Selectinload chunking fanout |
-| `GET /api/v1/fstree_access/` | 44 | 65 | Serialization lazy loads |
-| `GET /api/v1/projects/<projcode>` | 33 | 45 | Contract-graph N+1 during `jsonify()` |
+**`test_dashboard_latency.py`**, **`test_directory_access_latency.py`**,
+**`test_disk_quota_latency.py`** — `pytest-benchmark` smoke tests for wall-time
+order-of-magnitude regressions.
 
-**`test_dashboard_latency.py`** — 3 `pytest-benchmark` smoke tests for
-wall-time order-of-magnitude regressions.
+**`test_resource_details_disk.py`** — the Resource Details disk page's statement count.
+
+`baselines.json` is the record of what each limit guards: every entry carries
+the measured count, the limit, and a note naming the regression it exists for.
 
 ### Query Counting Infrastructure
 

@@ -173,8 +173,8 @@ Verified on production, all five matching:
 | FK constraints | 3 | ✅ |
 | Index coverage (`information_schema.STATISTICS`) | 27 rows | ✅ |
 
-⚠️ **Landing this started capturing nothing.** XRAS still posts to legacy's URL; nothing
-reaches this endpoint until the repoint. Early tables buy lead time, not payloads.
+⚠️ **Landing this started capturing nothing.** Until the repoint (done since), XRAS posts to legacy's URL and nothing
+reaches this endpoint. Early tables buy lead time, not payloads.
 
 ⚠️ **ECS-staging's RDS does not have them.** `infrastructure/scripts/init-rds.sh`
 restores the snapshot — which *does* now contain all three — but it is a one-time
