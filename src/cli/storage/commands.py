@@ -22,14 +22,14 @@ class StorageDriftCommand(BaseCommand):
             if report_path:
                 with open(report_path) as fh:
                     body = json.load(fh)
+                if resource and body.get('resource') != resource:
+                    raise ValueError(f"the report is for {body.get('resource')}, not {resource}")
                 drifts = [sd.drift_from_body(self.session, body, now=now,
                                              source=body.get('source_key') or report_path)]
             else:
                 drifts = self._stored(now, resource)
             out = []
             for d in drifts:
-                if resource and d.resource != resource:
-                    continue
                 if d.body is None:
                     out.append({'resource': d.resource, 'source': d.source, 'missing': True})
                     continue

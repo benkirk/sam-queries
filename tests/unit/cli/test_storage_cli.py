@@ -128,3 +128,11 @@ class TestStorageDrift:
         monkeypatch.setattr(cmd_mod.StorageDriftCommand, '_stored', stored)
         [r] = _run(runner)['resources']
         assert {i['ticket'] for i in r['items']} == {None}
+
+    def test_a_report_for_another_resource_is_an_error(self, runner, report):
+        path, _ = report
+        name = json.load(open(path))['resource']
+        result = runner.invoke(admin, ['storage', 'drift', '--report', path,
+                                       '--resource', 'Destor'])
+        assert result.exit_code == 2
+        assert f'the report is for {name}, not Destor' in ' '.join(result.output.split())
