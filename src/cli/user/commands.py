@@ -39,7 +39,7 @@ _UNCONFIGURED = object()
 
 def _last_seen(username: str):
     """Ledger rows for one user, None when unreadable, ``_UNCONFIGURED`` without STATUS_DB_*."""
-    from cli.last_seen.commands import status_session
+    from cli.core.utils import status_session
     from sam.queries.last_seen_review import is_current
     from system_status.queries.last_seen import get_last_seen
     from system_status.timeutil import utcnow_naive
@@ -179,7 +179,7 @@ class UserNotSeenCommand(BaseUserCommand):
     """Users whose newest sighting is older than a cutoff, or who were never seen."""
 
     def execute(self, days: int, spec: str, source=None, abandoned: bool = False) -> int:
-        from cli.last_seen.commands import status_session
+        from cli.core.utils import status_session
         from sam.queries.last_seen_review import review
         from sam.queries.users import (
             count_active_projects_by_username, get_primary_emails, get_user_directory,
