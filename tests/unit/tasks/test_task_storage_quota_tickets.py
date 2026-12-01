@@ -368,6 +368,26 @@ class TestTheTask:
         assert [(r.status, r.ticket_key) for r in _rows(status_session)] == [('filed', 'FAKE-1')]
         assert not any('more project' in t for _, t, _ in provider.comments)
 
+    def test_a_failed_comment_keeps_rows_open_and_retries(
+            self, session, status_session, resource, ctx, provider, monkeypatch):
+        """F3: a comment that fails is counted, and the next run posts it."""
+        a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))
+        _store(status_session, _report(resource, missing=[a]))
+        TASKS[NAME].fn(ctx())
+        _store(status_session, _report(resource, matched=[a]))
+        real = provider.comment
+
+        def boom(*a, **kw):
+            raise RuntimeError('desk down')
+        monkeypatch.setattr(provider, 'comment', boom)
+        result = TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=1)))
+        assert result.partial_failures == 1
+        assert [r.status for r in _rows(status_session)] == ['filed']
+        monkeypatch.setattr(provider, 'comment', real)
+        TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=2)))
+        assert [(r.status, r.resolution) for r in _rows(status_session)] == [('resolved', 'matched')]
+        assert any('quota now matches SAM' in t for _, t, _ in provider.comments)
+
     def test_a_stale_report_fails_that_resource(self, session, status_session, resource, ctx,
                                                 provider):
         a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))

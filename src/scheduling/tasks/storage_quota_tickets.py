@@ -322,31 +322,43 @@ def storage_quota_tickets(ctx) -> TaskResult:
                     rd['recovered'] += 1
                 else:
                     s.delete(live)
-            for row, why in plan.resolve:
-                live = s.get(QuotaDriftItem, row.quota_drift_item_id)
-                live.status, live.resolution, live.resolved_at = 'resolved', why, ctx.now
             for row in plan.keep:
                 s.get(QuotaDriftItem, row.quota_drift_item_id).last_seen = ctx.now
             s.commit()
 
+        # Rows resolve only once their comment is posted; a failed comment leaves them open
+        # (and their items unfiled), so the next run retries under the same key.
         by_ticket: Dict[str, List] = {}
         for row, why in plan.resolve:
             by_ticket.setdefault(row.ticket_key, []).append((row, why))
+        done, blocked = [], set()
         for ticket, rows in by_ticket.items():
             lines = [f'- {r.projcode}: ' + ('quota now matches SAM' if why == 'matched'
                      else 'no longer drifting (allocation ended or changed)' if why == 'cleared'
-                     else f'SAM target changed from {r.target_tib:g} TiB; it follows on the next digest'
-                     if why == 'superseded' else 'this ticket closed; it rejoins the next digest')
+                     else f'SAM target changed from {r.target_tib:g} TiB; it is asked again'
+                     if why == 'superseded' else 'this ticket closed; it is asked again')
                      for r, why in rows]
             if comment(res, ticket, matched_key(res.resource_id, ticket,
                                                 [r.account_id for r, _ in rows]),
                        'Storage quota update from SAM:\n' + '\n'.join(lines)):
                 rd['comments'] += 1
+                done.extend(rows)
+            else:
+                failures += 1
+                blocked |= {r.account_id for r, _ in rows}
+                continue
             if ticket not in still_open and ticket not in {r.ticket_key for r, w in rows
                                                            if w == 'ticket_closed'}:
                 if comment(res, ticket, complete_key(res.resource_id, ticket),
                            'All items on this ticket are complete in SAM; it may close.'):
                     rd['comments'] += 1
+        if done:
+            with status_factory() as s:
+                for row, why in done:
+                    live = s.get(QuotaDriftItem, row.quota_drift_item_id)
+                    live.status, live.resolution, live.resolved_at = 'resolved', why, ctx.now
+                s.commit()
+        plan.file = [i for i in plan.file if i.account_id not in blocked]
 
         if not plan.file:
             continue
