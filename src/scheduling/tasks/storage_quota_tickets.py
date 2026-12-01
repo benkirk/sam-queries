@@ -282,8 +282,8 @@ def storage_quota_tickets(ctx) -> TaskResult:
                      else f'SAM target changed from {r.target_tib:g} TiB; it is asked again'
                      if why == 'superseded' else 'this ticket closed; it is asked again')
                      for r, why in rows]
-            if comment(drift, ticket, matched_key(drift.resource_id, ticket,
-                                                [(r.account_id, r.target_tib) for r, _ in rows]),
+            pairs = [(r.account_id, r.target_tib) for r, _ in rows]
+            if comment(drift, ticket, matched_key(drift.resource_id, ticket, pairs),
                        'Storage quota update from SAM:\n' + '\n'.join(lines)):
                 rd['comments'] += 1
                 done.extend(rows)
