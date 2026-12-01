@@ -14,7 +14,7 @@ each piece lands.
 - [x] PR A: lane and CLI (live Destor, facility, upload), #984
 - [x] PR C: the task, in shadow (`SAM_TASKS_STORAGE_FACILITIES=UNIV,WNA` ships here, so the
   shadow detail is what arming would file; PR D flips the lever and sets the request type)
-- [ ] PR D: arm production, #993
+- [x] PR D: arm production, #993 (RC "General help" 31, label `sam-storage-quota`; prod's `accounting-disk` passes `--reconcile-directories`)
 - [ ] PR F (next, after a day's soak): the actions API for HSG, in two PRs, F0 (one drift
   read) then F; plan: `docs/plans/STORAGE_QUOTA_API_HANDOFF.md`
 - [x] PR E: `sam-admin storage drift` (`--report FILE` reads one report without the status DB)
