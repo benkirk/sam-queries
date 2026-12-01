@@ -1683,7 +1683,8 @@ class TestReportFieldsAndFilters:
 
     def _two_projects(self, session, tmp_path, monkeypatch):
         resource = _isolated_disk_resource(session, monkeypatch)
-        a, b = make_project(session), make_project(session)
+        a = make_project(session, facility_name='UNIV')
+        b = make_project(session, facility_name='WNA')
         for proj, amount in ((a, 10.0), (b, 3.0)):
             make_allocation(session, account=make_account(session, project=proj,
                                                           resource=resource), amount=amount)
@@ -1704,9 +1705,10 @@ class TestReportFieldsAndFilters:
         assert isinstance(report['generated_at'], datetime)
         [m] = report['categories']['matched']
         assert m['account_id'] == a.accounts[0].account_id
-        assert m['facility'] == a.facility_name
+        assert m['facility'] == 'UNIV'
         [o] = report['categories']['allocation_without_quota']
-        assert (o['projcode'], o['account_id']) == (b.projcode, b.accounts[0].account_id)
+        assert (o['projcode'], o['account_id'], o['facility']) == (
+            b.projcode, b.accounts[0].account_id, 'WNA')
 
     def test_project_filter_narrows_every_category(self, session, tmp_path, monkeypatch):
         resource, a, b, quota_path = self._two_projects(session, tmp_path, monkeypatch)
@@ -1718,7 +1720,16 @@ class TestReportFieldsAndFilters:
         assert report['counts']['allocation_without_quota'] == 1
         assert report['counts']['no_project'] == 0
 
-    def test_facility_filter_keeps_only_that_facility(self, session, tmp_path, monkeypatch):
+    def test_facility_filter_keeps_one_facility_case_blind(self, session, tmp_path, monkeypatch):
+        resource, a, b, quota_path = self._two_projects(session, tmp_path, monkeypatch)
+        rc, [report] = _json_reconcile(session, resource, quota_path, monkeypatch,
+                                       facilities=('univ',))
+        assert rc == 0
+        assert [m['projcode'] for m in report['categories']['matched']] == [a.projcode]
+        assert report['counts']['allocation_without_quota'] == 0
+        assert report['facilities'] == ['UNIV']
+
+    def test_an_unknown_facility_keeps_nothing(self, session, tmp_path, monkeypatch):
         resource, a, b, quota_path = self._two_projects(session, tmp_path, monkeypatch)
         rc, [report] = _json_reconcile(session, resource, quota_path, monkeypatch,
                                        facilities=('NO_SUCH_FACILITY',))
