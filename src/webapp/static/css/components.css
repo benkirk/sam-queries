@@ -65,11 +65,8 @@
    Utility Classes
    =================================================================== */
 
-.cursor-pointer {
-    cursor: pointer;
-}
-
-/* A picker's result row (fk-picker.js): the whole row is the target. */
+/* .fk-search-result is a picker's result row (fk-picker.js): the whole row is the target. */
+.cursor-pointer,
 .fk-search-result {
     cursor: pointer;
 }
