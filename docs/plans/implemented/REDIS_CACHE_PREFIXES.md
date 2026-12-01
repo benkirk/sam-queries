@@ -15,7 +15,7 @@ plugin (hpc-usage-queries) changes.
 | `allocation_usage` | `sam/queries/usage_cache.py` | `usage:` (default) | 1 h |
 | `fs_scans` | `webapp/disk_scans/cache.py` | `usage:` (default) | **8 d** |
 | `fs_scans_filtered` | `webapp/disk_scans/cache.py` | `usage:` (default) | 30 min |
-| `jobs` | `webapp/jobs/cache.py` | `jobs:` (explicit, round 1) | 6 h |
+| `jobs` | `webapp/jobs/cache.py` | `jobs:` (explicit, round 1) | 30 min (`JOBS_CACHE_TTL`; corrected 2026-12-01) |
 | `jobs_recent` | `webapp/jobs/cache.py` | `jobs_recent:` (explicit) | 15 min |
 
 Consequences (all live with `CACHE_REDIS_URL` set):

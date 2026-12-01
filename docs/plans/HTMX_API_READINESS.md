@@ -175,10 +175,10 @@ parallel JSON generator is mechanical once the spec gains:
 - **Mail is not free.** Renew/extend lead notices, invite links, rejection
   mail, and XRAS notify all run in handler `after_commit` / route bodies. An
   API must call them explicitly — another reason to move them into `sam/`.
-- ⚠️ **API-key auth bypasses the Permission check.** The Basic-Auth path of
-  `login_or_token_required` accepts any valid key. Fine for today's
-  read-mostly `api/v1`; a prerequisite to fix before exposing any write in
-  this census to scripts.
+- ⚠️ **API-key auth checks the Permission only under `RBAC_SOURCE=db`** (production;
+  `webapp/utils/api_auth.py`). In `defaults` mode the Basic-Auth path of
+  `login_or_token_required` accepts any valid key, and a key grant is never
+  facility-scoped. Weigh both before exposing any write in this census to scripts.
 - **Input read outside the schema** (would need adding to the schema for an
   API): `action_<project_id>`
   (notify-project), `stage` (XRAS resource edit), `request_number` /

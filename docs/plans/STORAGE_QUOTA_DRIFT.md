@@ -15,8 +15,8 @@ each piece lands.
 - [x] PR C: the task, in shadow (`SAM_TASKS_STORAGE_FACILITIES=UNIV,WNA` ships here, so the
   shadow detail is what arming would file; PR D flips the lever and sets the request type)
 - [x] PR D: arm production, #993 (RC "General help" 31, label `sam-storage-quota`; prod's `accounting-disk` passes `--reconcile-directories`)
-- [ ] PR F (next, after a day's soak): the actions API for HSG, in two PRs, F0 (one drift
-  read) then F; plan: `docs/plans/STORAGE_QUOTA_API_HANDOFF.md`
+- [x] PR F: the actions API for HSG, in two PRs, F0 (one drift read, #989) then F (#991,
+  follow-up #996); plan: `docs/plans/STORAGE_QUOTA_API_HANDOFF.md`
 - [x] PR E: `sam-admin storage drift` (`--report FILE` reads one report without the status DB)
 - [x] The queue, #998: a digest is filed with Component NUSD like every RC request, then set to
   HSG by one edit (`JIRA_STORAGE_QUOTA_COMPONENTS`); the other three kinds belong to NUSD
@@ -25,7 +25,7 @@ each piece lands.
 
 ## Fix later (another branch)
 
-- [ ] 2026-12-01, `src/webapp/utils/config_inspect.py` and `configuration_card.html`: the Admin
+- [x] (sweep 40, #999) 2026-12-01, `src/webapp/utils/config_inspect.py` and `configuration_card.html`: the Admin
   Configuration card reads the webapp's environment, so the task-filed kinds (`storage_quota`,
   `xras_request`) show the webapp defaults (type 20, `sam-account-request`), and a kind's
   components are shown nowhere
@@ -256,7 +256,7 @@ weekly usage file; Phase 0.1 came from the quota reports and linked no Quasar pa
 items with their ticket keys, and the grace split. A web table under Admin follows only
 if the CLI listing proves insufficient.
 
-## PR F: the actions API (future work, soon; Ben, 2026-11-30)
+## PR F: the actions API (built: #989, #991, #996)
 
 Planned in `docs/plans/STORAGE_QUOTA_API_HANDOFF.md` (F0, then F); this section is the brief.
 
@@ -304,7 +304,7 @@ ticket generator would file, so HSG can eventually poll for work instead of read
   `JIRA_WRITE_ENABLED=1`, so the default-off `STORAGE_QUOTA_TICKETS_ENABLED` is the only
   thing keeping the new task in shadow. Pin it with the gate in the same PR.
 
-## Needed from Ben before PR D
+## Needed from Ben before PR D (answered: RC "General help", Component HSG; #993, #998)
 
 - Where HSG wants these: the RC desk request type and labels, or a different Jira
   project. A non-RC project needs a per-kind project key for find-before-create.

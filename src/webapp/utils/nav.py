@@ -106,7 +106,7 @@ def _can_view_job_history():
 
 
 def _my_data_available():
-    # Mirrors user_dashboard._page_context(): needs a filesystem identity and
+    # Mirrors user_dashboard.page_context(): needs a filesystem identity and
     # at least one warmed scan collection. scan_capable_resources() is a
     # config-list + in-memory collection lookup — cheap enough per request.
     if not current_user.is_authenticated:
@@ -118,7 +118,7 @@ def _my_data_available():
 
 
 def _my_jobs_available():
-    # Mirrors user_dashboard._page_context(): any authenticated user (the
+    # Mirrors user_dashboard.page_context(): any authenticated user (the
     # job routes pin the username server-side); hidden only when no
     # job-history machine engine is warmed.
     if not current_user.is_authenticated:
@@ -128,7 +128,7 @@ def _my_jobs_available():
 
 
 def _my_events_available():
-    # Mirrors user_dashboard._page_context(): shown once the user has any
+    # Mirrors user_dashboard.page_context(): shown once the user has any
     # event enrollment. The only nav predicate that must hit the DB (there is
     # no in-memory signal for "has enrollments"), so it is memoized on ``g``:
     # the navbar and the mobile nav both resolve the registry per request, and

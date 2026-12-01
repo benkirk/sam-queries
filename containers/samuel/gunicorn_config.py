@@ -16,7 +16,8 @@ class _SkipHealthProbes(logging.Filter):
         args = record.args or {}
         if not isinstance(args, dict):
             return True
-        if not _HEALTH_PATH_RE.match(args.get('U', '')):
+        # 'U' is present and None when the request line never parsed.
+        if not _HEALTH_PATH_RE.match(args.get('U') or ''):
             return True
         try:
             return int(args.get('s', 0)) >= 400  # keep failures only

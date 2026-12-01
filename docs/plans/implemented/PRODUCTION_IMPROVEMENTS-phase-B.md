@@ -209,6 +209,7 @@ Mechanism analysis (the fork to resolve before implementing):
 
 - Two tiny silent prod bugs: `ProjectListSchema.get_admin_username` empty body
   [P0-5]; `ProjectSchema.get_panel` 500s on orphan projects [P0-6].
+  (Note, 2026-12-01: both are fixed; `sam/schemas/project.py` guards each.)
 - Supply chain: SHA-pin GitHub Actions, server-side protect `cirrus` branch,
   migrate `BENKIRK_GITHUB_TOKEN` PATs, add workflow `permissions:` blocks
   [P0-10/12, P1-45/46/47].

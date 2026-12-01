@@ -1,8 +1,9 @@
 # PostgreSQL Migration & Dual-Backend Plan
 
 **Status**: IMPLEMENTED for Horizon 1 (Stages 1–4) — PRs #549, #550 and #551,
-merged to staging 2026-09-12. Stage 5 (the `sam-dev` deployment) and Horizon 2
-(all-Postgres production) are still open; this document stays the record for
+merged to staging 2026-09-12. Stage 5 shipped as samuel-dev
+(`docs/plans/implemented/K8S_DEV_ENVIRONMENT.md`); Horizon 2
+(all-Postgres production) is still open; this document stays the record for
 both, and the open items are marked in the Suggested Sequence.
 
 ## Overview
@@ -487,7 +488,7 @@ Ordered so the cheapest verification precedes the expensive commitment.
    throughout. Verified live: `sam-search` and `create_app()` against the
    compose Postgres copy with `SAM_DB_DRIVER=postgresql`, health `healthy`,
    user and allocation endpoints 200.
-5. **`sam-dev` on Postgres** — IN PROGRESS as `samuel-dev`
+5. **`sam-dev` on Postgres** — SHIPPED as `samuel-dev`
    (`docs/plans/implemented/K8S_DEV_ENVIRONMENT.md`): `helm/values-dev.yaml` sets
    `SAM_DB_DRIVER=postgresql`, `SAM_DB_NAME=sam_dev` and `SAM_DB_REQUIRE_SSL=true`
    (meaning `sslmode=require`) against the CNPG copy; the `sam_dev` role's OpenBao

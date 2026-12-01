@@ -4,7 +4,7 @@
 
   Provides the page header and the routable tab strip; each page fills
   {% block user_content %}. Context comes from the blueprint's
-  _page_context() helper (user, my_data_available); impersonating is a
+  page_context() helper (user, my_data_available); impersonating is a
   context-processor global (webapp.auth.impersonation).
 #}
 {% extends 'dashboards/base.html' %}

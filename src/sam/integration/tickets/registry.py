@@ -1,10 +1,10 @@
 """Provider name -> class, the ``TICKET_PROVIDER`` filing selector, and the
-providers the hourly pass reads through.
+providers the learn pass reads through.
 
 A dict, like ``sam.notify.registry``: a typo in ``TICKET_PROVIDER`` fails with
 the valid names in the message. ``TICKET_PROVIDER`` selects only the *filing*
-path (``''``/``mail``/``none`` = mail) and is webapp-only; the hourly learn and
-refresh use :func:`read_providers`, gated by each provider's read lever
+path (``''``/``mail``/``none`` = mail) and is webapp-only; the learn and
+refresh pass uses :func:`read_providers`, gated by each provider's read lever
 (``JIRA_ENABLED``). Imports ``requests`` via ``jira``, so callers import this
 module by path, never through ``sam.integration.tickets``.
 """

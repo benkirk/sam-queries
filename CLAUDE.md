@@ -9,7 +9,7 @@ are here, §2-§4 and §6 in `orm.md`, §9-§11 in `webapp-ui.md`.
 
 ## Project Overview
 
-**SAM (System for Allocation Management)** - Python ORM and query tools for NCAR's
+**SAM (Systems Accounting Manager)** - Python ORM and query tools for NCAR's
 resource allocation and accounting database. Used by CISL to manage HPC allocations,
 user accounts, project tracking, and charging for Derecho, Casper, and other
 computational resources.
@@ -84,15 +84,15 @@ sam-queries/
 ├── src/system_status/    # Separate status DB (own bind, Alembic-managed)
 ├── src/scheduling/       # Ledger-backed task dispatcher (schedules, registry,
 │   └── tasks/            #   ledger, runner) — no Click/Flask/rich/k8s imports
-│                         #   tasks/: cleanup_status, deactivate_expired,
-│                         #           expiration_notices, xras_notices
+│                         #   tasks/: one module per task (the set and each
+│                         #           one's state: docs/README-k8s.md)
 ├── src/logarchive/       # Pod-log archiver (own pod; stdlib + requests, no sam/webapp imports)
 ├── src/querykit/         # Faceted-log query facade — SQLAlchemy only, imports
 │                         #   nothing from sam/ or system_status/ (see its README)
 ├── src/cli/              # sam-search / sam-admin (see src/cli/README.md)
 │   ├── core/                # Context, base command classes, exit codes
-│   ├── user/ project/ allocations/ accounting/   # Command + display modules
-│   ├── awards/ contracts/ tasks/ xras/           # Command + display modules
+│   ├── user/ project/ allocations/ accounting/ awards/ contracts/ tasks/ xras/
+│   ├── directory/ group_masks/ storage/ last_seen/ security/   # command + display modules
 │   └── cmds/                # Entry points (search.py, admin.py)
 ├── src/webapp/           # Flask web application (see src/webapp/README.md)
 │   ├── api/v1/              # REST blueprints (+ legacy-compat, see `webapp-api.md`)

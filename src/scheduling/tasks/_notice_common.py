@@ -1,15 +1,10 @@
-"""Shared plumbing for the notice tasks (`expiration_notices`, `xras_notices`).
+"""Plumbing the scheduled tasks share: a fresh ledger session, the permanent
+already-notified pre-drop, a positive-int env reader, and the `NOTIFY_ENABLED`-is-false
+guard. One home, because a per-task copy is where a safety property drifts (the
+pre-drop and the guard especially); :mod:`scheduling.tasks.mail_guards` homes the raise types.
 
-Both tasks mail from `sam/notify/` on a schedule, and both had grown their own
-copies of four small pieces: a fresh ledger session, the permanent
-already-notified pre-drop, a positive-int env reader, and the
-`NOTIFY_ENABLED`-is-false guard. Each copy is a place for a **safety** property
-to drift — the pre-drop and the guard especially — so they live here once, the
-same way :mod:`scheduling.tasks.mail_guards` already homes the two raise types.
-
-Kept deliberately thin and import-light: `os`, a lazy SQLAlchemy import, and
-`mail_guards`. Nothing here imports Click / Flask / rich / kubernetes (the
-`scheduling` package ban, AST-checked by ``test_task_ledger.py``), and nothing
+Import-light: `os`, a lazy SQLAlchemy import, and `mail_guards`. No Click, Flask, rich or
+kubernetes (the `scheduling` ban, AST-checked by ``test_task_ledger.py``), and nothing
 here registers a task.
 """
 

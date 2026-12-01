@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from flask import render_template, request, url_for
 from flask_login import current_user, login_required
 
+from sam.dates import start_of_today
 from webapp.extensions import db
 from webapp.utils.project_permissions import can_edit_project_governance
 from webapp.utils.rbac import (
@@ -101,7 +102,7 @@ _XRAS_VIEWS = ('activity', 'accounts', 'remediations', 'logs')
 @require_permission(Permission.VIEW_XRAS)
 def xras():
     """XRAS action-log page: the operator surface for the ingest endpoint."""
-    end_date = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    end_date = start_of_today()
     start_date = end_date - timedelta(days=30)
     start_str = start_date.strftime('%Y-%m-%d')
     end_str = end_date.strftime('%Y-%m-%d')

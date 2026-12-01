@@ -115,17 +115,10 @@ class TasksCommand(BaseCommand):
         return TASKS, ledger, utcnow_naive()
 
     def _status_session_factory(self):
-        """A factory for `system_status` sessions, built once per command.
-
-        The engine is created lazily and reused; each call returns a *new*
-        Session, which is what `TaskLedger` requires.
-        """
+        """Built once per command: `TaskLedger` needs a new Session per call over one engine."""
         if getattr(self, '_status_factory', None) is None:
-            from sqlalchemy.orm import Session
-
-            from system_status.session import create_status_engine
-            engine, _ = create_status_engine()
-            self._status_factory = lambda: Session(engine)
+            from cli.core.utils import status_session_factory
+            self._status_factory = status_session_factory()
         return self._status_factory
 
     @staticmethod

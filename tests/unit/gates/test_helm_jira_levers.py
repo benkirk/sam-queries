@@ -54,6 +54,19 @@ class TestProduction:
         assert name in PROVIDERS or name in MAIL_NAMES
 
 
+class TestTaskKinds:
+    def test_the_kinds_set_in_tasks_env_are_the_task_kinds(self):
+        """The Configuration card hides ``TASK_KINDS``: the webapp pod never sees their settings."""
+        from sam.integration.tickets.base import KINDS, TASK_KINDS
+
+        def named(env):
+            return {k for k in KINDS if any(key.startswith(f'JIRA_{k.upper()}_') for key in env)}
+
+        values = _values()
+        assert named(values['tasks']['env']) == set(TASK_KINDS)
+        assert not named(values['webapp']['env']) & set(TASK_KINDS)
+
+
 class TestTheCronJobWritesThroughOneTaskOnly:
     def test_production_tasks_env_grants_the_one_writer(self):
         """Armed with a floor, so the first run opens no backlog (XRAS_PHASE_C_AND_TICKETS.md § 4)."""

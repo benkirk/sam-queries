@@ -307,7 +307,8 @@ def allocations(ctx: Context, resource, facility, allocation_type, project,
 @click.option('--qos', type=str, default=None, metavar='NAME', help='With --jobs: filter by QoS name')
 @click.option('-d', '--date', 'date_str',  type=str, default=None, metavar='YYYY-MM-DD', help='Single date')
 @click.option('--today', 'today_flag', is_flag=True, help='Use today as the date')
-@click.option('--last',  type=str, default=None, metavar='N[d]', help='Last N days including today (e.g. --last 14d)')
+@click.option('--last',  type=str, default=None, metavar='N[d|h|w|m|y]',
+              help='Last N days including today; also Nh, Nw, Nm, Ny (e.g. --last 14d, --last 2w)')
 @click.option('--start', type=str, default=None, metavar='YYYY-MM-DD', help='Start date')
 @click.option('--end',   type=str, default=None, metavar='YYYY-MM-DD', help='End date')
 @verbose_option('Summary: per-day breakdown. --jobs: extra detail columns')
@@ -333,7 +334,7 @@ def accounting(ctx: Context, user, project, resource, queue, machine,
     Date Selection (one required):
       --date YYYY-MM-DD   Single specific date
       --today             Today's date
-      --last N[d]         Last N days including today (e.g. --last 14d)
+      --last N[d]         Last N days including today (e.g. --last 14d; also 12h, 2w, 6m, 1y)
       --start / --end     Date range
 
     \b

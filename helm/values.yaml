@@ -97,8 +97,8 @@ webapp:
       entrypoints: websecure
   # Trusted proxy hops for ProxyFix (X-Forwarded-For depth). Sets PROXYFIX_X_FOR.
   # MUST equal the exact number of proxies that append to X-Forwarded-For, or a
-  # client can spoof its IP. Start at 1 (safe), then confirm the real depth from
-  # the gunicorn access-log xff="…" field and bump to match. See webapp/run.py.
+  # client can spoof its IP. 1 is the depth measured on traefik-external (2026-11-26:
+  # the access log's xff="…" carries one entry). See webapp/run.py.
   proxyFixForwardedHops: 1
 
   # capacities.json for the fairshare endpoint, rendered from
@@ -465,14 +465,14 @@ webapp:
     SAM_TASKS_STORAGE_FACILITIES: "UNIV,WNA"
     # Help-desk tickets (sam/integration/tickets, docs/plans/implemented/TICKET_PROVIDER.md).
     # Three fail-closed levers:
-    #   JIRA_ENABLED        reads: the hourly learn/status pass and the card.
+    #   JIRA_ENABLED        reads: the task's learn/status pass and the card.
     #   JIRA_WRITE_ENABLED  creates and comments. Never inherited by the CronJob; its two
     #                       ticket writers get their own in tasks.env
     #                       (docs/plans/implemented/XRAS_REQUEST_TICKETS.md § 5).
     #   TICKET_PROVIDER     the filing path: "" or "mail" = the NOTIFY_ACCOUNT_TICKET_TO
     #                       mail; "jira-servicedesk" = the JSM API, mail on any failure;
     #                       "dry-run" files nowhere, tasks only. Not inherited either;
-    #                       the hourly pass keys on JIRA_ENABLED.
+    #                       the learn pass keys on JIRA_ENABLED.
     # The token is not here: webapp.jiraCredentials below injects JIRA_TOKEN into
     # BOTH deployment.yaml and cronjob-tasks.yaml. Drift gate:
     # tests/unit/gates/test_helm_jira_levers.py.

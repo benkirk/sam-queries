@@ -42,7 +42,7 @@ header. What exists, all read-only:
 
 - **`kubectl logs -l app=samuel --tail=-1`** — two line formats on one stdout:
   - gunicorn access line
-    ([`containers/webapp/gunicorn_config.py`](../../../containers/webapp/gunicorn_config.py)):
+    ([`containers/samuel/gunicorn_config.py`](../../../containers/samuel/gunicorn_config.py)):
     carries `%(D)s` response time (microseconds, `µs`-suffixed), response size,
     and a trailing `xff="…"`. Successful `/health` lines are filtered out at the
     source.

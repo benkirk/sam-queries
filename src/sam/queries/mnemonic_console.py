@@ -211,7 +211,7 @@ def _entity_for_suggest(session, description) -> tuple:
     from sqlalchemy import func
 
     from sam.core.organizations import (Institution, MnemonicCode, Organization,
-                                        _MnemonicLookup)
+                                        MnemonicLookup)
 
     d = (description or '').strip()
     if not d:
@@ -222,7 +222,7 @@ def _entity_for_suggest(session, description) -> tuple:
            .filter(Organization.is_active, func.lower(Organization.name) == key).first())
     if org:
         return org.name, org.acronym
-    probe = _MnemonicLookup({key: 'HIT'})
+    probe = MnemonicLookup({key: 'HIT'})
     probe.soft = {MnemonicCode.soft_key(d): 'HIT'}
     for o in session.query(Organization).filter(Organization.is_active):
         if MnemonicCode.resolve_for_organization(o, probe, walk_parents=False) == 'HIT':
@@ -292,7 +292,7 @@ def describes_live_entity(session, description) -> Optional[Dict[str, Any]]:
     from sqlalchemy import func
 
     from sam.core.organizations import (Institution, MnemonicCode, Organization,
-                                        _MnemonicLookup)
+                                        MnemonicLookup)
 
     d = (description or '').strip()
     if not d:
@@ -303,7 +303,7 @@ def describes_live_entity(session, description) -> Optional[Dict[str, Any]]:
            .filter(Organization.is_active, func.lower(Organization.name) == key).first())
     if org:
         return {'kind': 'organization', 'name': org.name}
-    probe = _MnemonicLookup({key: 'HIT'})
+    probe = MnemonicLookup({key: 'HIT'})
     probe.soft = {MnemonicCode.soft_key(d): 'HIT'}
     for o in session.query(Organization).filter(Organization.is_active):
         if MnemonicCode.resolve_for_organization(o, probe, walk_parents=False) == 'HIT':

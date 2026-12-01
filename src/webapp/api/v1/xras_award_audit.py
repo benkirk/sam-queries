@@ -37,23 +37,21 @@ def get_award_audit(project):
     """The award audit for one SAM project, expired awards included; 503 when XRAS cannot be asked."""
     from sam.integration.xras_api import XrasApiNotConfigured, XrasSourceUnavailable
     from sam.integration.xras_api.cache import cached_resources
-    from sam.integration.xras_api.people import resource_key_map
-    from sam.queries.xras_award_audit import audit_awards, fetch_award_lines
+    from sam.queries.xras_award_audit import (NoResourceCatalog, audit_awards,
+                                              award_resource_keys, fetch_award_lines)
 
     try:
         client = read_client()
         lines, complete = fetch_award_lines(client, projcode=project.projcode,
                                             include_expired=True)
-        catalog = cached_resources(client.get_resources)
+        keys = award_resource_keys(cached_resources(client.get_resources))
     except XrasApiNotConfigured:
         return _unavailable('not_configured', 'The XRAS API is not configured on this server')
+    except NoResourceCatalog as exc:
+        return _unavailable('no_resource_catalog', str(exc))
     except XrasSourceUnavailable as exc:
         logger.warning('award audit %s: XRAS not answering: %s', project.projcode, exc)
         return _unavailable('unreachable', 'XRAS did not answer')
-    # An empty catalog would mark every award resource_unmapped: not an answer.
-    if not catalog:
-        return _unavailable('no_resource_catalog', 'XRAS returned no resource catalog')
 
-    audit = audit_awards(db.session, lines, resource_key_map(catalog),
-                         include_expired=True, complete=complete)
+    audit = audit_awards(db.session, lines, keys, include_expired=True, complete=complete)
     return jsonify(_schema.dump(dict(audit.to_dict(), projcode=project.projcode)))

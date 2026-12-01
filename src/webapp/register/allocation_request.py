@@ -23,6 +23,7 @@ from sam.manage import management_transaction
 from sam.manage.account_requests import register_request
 from sam.queries.account_notices import build_verify_message
 from sam.schemas.forms import RegisterForm, RegisterGateForm, VerifyCodeForm
+from sam.xras.submission_preflight import is_yes_no
 from webapp.auth.redirects import login_url
 from webapp.extensions import db
 from webapp.limiter import limiter as _rate_limit
@@ -354,7 +355,7 @@ def _filing_facts(submission, opportunity_id):
         view = views.get(asked.get('resource_id'))
         if view is None:
             continue
-        yes_no = (view.get('units') or '').replace(' ', '').lower() == 'yes/no'
+        yes_no = is_yes_no(view.get('units'))
         resources.append({'name': view.get('name'),
                           # Exact, as the review showed it: the receipt is the record of what was asked.
                           'amount': 'Yes' if yes_no else fmt.number(asked.get('amount'), raw=True),

@@ -91,6 +91,21 @@ def file_once(provider: TicketProvider, ledger, message, *, handle: str,
     return Filing('created', ref=ref, log_id=log_id)
 
 
+def post_comment(provider: TicketProvider, ledger, message, ticket: str, text: str, *,
+                 label: str) -> bool:
+    """One internal comment and its ledger row under ``message.dedup_key``; ``False``
+    (a ``failed`` row, which does not suppress a retry) when the tracker refuses."""
+    try:
+        provider.comment(ticket, text, internal=True)
+    except Exception as exc:                            # noqa: BLE001
+        ledger.record(message, status='failed', transport=provider.name,
+                      detail=f'{type(exc).__name__}: {exc}')
+        logger.warning('%s: comment on %s failed: %s', label, ticket, exc)
+        return False
+    ledger.record(message, status='sent', transport=provider.name, detail=ticket)
+    return True
+
+
 def filed_anyway(provider: TicketProvider, handle: str, exc: Exception
                  ) -> Optional[TicketRef]:
     """A create that timed out may have filed: the desk commits, then the 5 s

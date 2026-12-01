@@ -8,17 +8,8 @@ from __future__ import annotations
 import time
 
 from cli.core.base import BaseCommand
-from cli.core.utils import EXIT_NOT_FOUND, EXIT_SUCCESS
+from cli.core.utils import EXIT_NOT_FOUND, EXIT_SUCCESS, status_session
 from cli.last_seen import display
-
-
-def status_session():
-    """A Session on the status DB; ``RuntimeError`` when ``STATUS_DB_*`` is not configured."""
-    from sqlalchemy.orm import Session
-
-    from system_status.session import create_status_engine
-    engine, _ = create_status_engine()
-    return Session(engine)
 
 
 class LastSeenCommand(BaseCommand):
