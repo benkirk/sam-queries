@@ -17,12 +17,14 @@ from system_status.timeutil import utcnow_naive
 
 @pytest.mark.parametrize('spec, days', [
     ('30', 30), ('30d', 30), ('2w', 14), ('6m', 180), ('3y', 1095), (' 1Y ', 365),
+    # Hours round up: '12h' means "today", never a window of no days.
+    ('12h', 1), ('36h', 2), ('1h', 1),
 ])
 def test_parse_duration_days(spec, days):
     assert parse_duration_days(spec, '--x') == days
 
 
-@pytest.mark.parametrize('spec', ['x', '0', '-1', '', 'y', '1.5y'])
+@pytest.mark.parametrize('spec', ['x', '0', '-1', '', 'y', '1.5y', '0h', 'h'])
 def test_parse_duration_days_rejects(spec):
     with pytest.raises(click.BadParameter):
         parse_duration_days(spec, '--x')
