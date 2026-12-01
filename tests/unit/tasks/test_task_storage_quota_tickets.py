@@ -86,15 +86,16 @@ class TestTheRegistration:
             env = yaml.safe_load((REPO_ROOT / 'helm' / name).read_text())['tasks']['env']
             assert env[mod.ENABLED_ENV] == '0', name
 
-    def test_the_schedule_is_weekday_mornings(self):
+    def test_the_schedule_is_business_hours_at_half_past(self):
         from zoneinfo import ZoneInfo
         from scheduling.schedules import to_local_naive
-        monday = datetime(2026, 12, 7, 16, 0)       # 09:00 Mountain
-        slot = to_local_naive(mod.SCHEDULE.last_occurrence(monday), ZoneInfo('America/Denver'))
-        assert (slot.weekday(), slot.hour, slot.minute) == (0, 8, 30)
-        sunday = datetime(2026, 12, 6, 16, 0)
-        slot = to_local_naive(mod.SCHEDULE.last_occurrence(sunday), ZoneInfo('America/Denver'))
-        assert (slot.weekday(), slot.hour) == (4, 8)
+        tz = ZoneInfo('America/Denver')
+        monday = datetime(2026, 12, 7, 18, 40)      # 11:40 Mountain
+        slot = to_local_naive(mod.SCHEDULE.last_occurrence(monday), tz)
+        assert (slot.weekday(), slot.hour, slot.minute) == (0, 11, 30)
+        sunday = datetime(2026, 12, 6, 18, 40)
+        slot = to_local_naive(mod.SCHEDULE.last_occurrence(sunday), tz)
+        assert (slot.weekday(), slot.hour, slot.minute) == (4, 17, 30)
 
 
 # ---------------------------------------------------------------- derivation
@@ -302,6 +303,47 @@ class TestTheTask:
 
         TASKS[NAME].fn(ctx(when=OCC + timedelta(days=1, hours=1)))
         assert len(provider.comments) == noted + 2
+
+    def test_a_later_run_that_day_adds_to_the_days_ticket(
+            self, session, status_session, resource, ctx, provider):
+        a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))
+        _store(status_session, _report(resource, missing=[a]))
+        TASKS[NAME].fn(ctx())
+        noted = len(provider.comments)
+        b = _alloc(session, resource, amount=4, changed=NOW - timedelta(days=1))
+        _store(status_session, _report(resource, missing=[a, b]))
+
+        result = TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=1)))
+        assert len(provider.created) == 1
+        [(key, text, internal)] = provider.comments[noted:]
+        assert key == 'FAKE-1' and internal and 'more project' in text
+        assert b.account.project.projcode in text and a.account.project.projcode not in text
+        assert {(r.account_id, r.ticket_key, r.status) for r in _rows(status_session)} == {
+            (a.account_id, 'FAKE-1', 'filed'), (b.account_id, 'FAKE-1', 'filed')}
+        assert 'added 1 items to FAKE-1' in result.message
+
+        TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=2)))
+        assert len(provider.comments) == noted + 1
+
+    def test_once_the_days_ticket_closes_new_items_wait(
+            self, session, status_session, resource, ctx, provider):
+        a = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))
+        _store(status_session, _report(resource, missing=[a]))
+        TASKS[NAME].fn(ctx())
+        from sam import ExternalTicket
+        link = session.query(ExternalTicket).filter_by(
+            entity_type=mod.ENTITY_TYPE, entity_id=resource.resource_id).one()
+        link.closed_at = datetime.now()
+        session.flush()
+        b = _alloc(session, resource, amount=4, changed=NOW - timedelta(days=1))
+        _store(status_session, _report(resource, missing=[a, b]))
+
+        result = TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=1)))
+        rd = result.detail['resources'][resource.resource_name]
+        assert rd['deferred'] == 2 and rd['file'] == 0      # b, and a rejoining
+        assert len(provider.created) == 1
+        [row] = _rows(status_session)
+        assert (row.account_id, row.resolution) == (a.account_id, 'ticket_closed')
 
     def test_a_stale_report_fails_that_resource(self, session, status_session, resource, ctx,
                                                 provider):

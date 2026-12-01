@@ -132,13 +132,15 @@ on their own sessions. The webapp's 422 reads the state with no outbound call
 
 ### The `storage_quota_tickets` task
 
-`src/scheduling/tasks/storage_quota_tickets.py`, weekdays 08:30 Mountain, `needs=('sam','status')`:
-one HSG digest per resource from the lane's latest uploaded `quota_reconcile` report
+`src/scheduling/tasks/storage_quota_tickets.py`, hourly :30 08:30-17:30 weekdays Mountain (the lane
+uploads hourly at about :20), `needs=('sam','status')`: one HSG digest per resource per day, later runs
+that day commenting new items onto it (its key read back from the open key's ledger row; a closed day
+ticket defers them to tomorrow), from the lane's latest uploaded `quota_reconcile` report
 (`quota_report`, trusted sources in `sam/queries/storage_drift.py`). The derivation is
 facility-blind; `SAM_TASKS_STORAGE_FACILITIES` limits only what is filed. Item rows
 (`quota_drift_item`, status DB) are written `pending` with the digest's handle before the
 filing and stamped with the key after; a crash in between is recovered by `find(handle)`.
-Keys `storage_quota:<resource_id>:{<YYYYMMDD>:open,<ticket>:matched:<accounts>,<ticket>:complete}`.
+Keys `storage_quota:<resource_id>:{<YYYYMMDD>:open,<ticket>:added:<accounts>,<ticket>:matched:<accounts>,<ticket>:complete}`.
 ⚠️ **The CronJob's second ticket writer**: prod's `tasks.env` already arms Jira writes, so
 `STORAGE_QUOTA_TICKETS_ENABLED` (`"0"` in both envs, pinned by `test_helm_jira_levers.py`) is
 all that keeps it in shadow; arming without `JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID` raises, and

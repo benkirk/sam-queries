@@ -1,8 +1,9 @@
 """``storage_quota_tickets``: one digest ticket per resource asking HSG to fix recent quota drift.
 
-Weekdays 08:30 Mountain. From the latest report of each trusted lane source it files one
-digest of the ``ticket`` items (amount changed within 90 days) not already on an open
-ticket, within ``SAM_TASKS_STORAGE_FACILITIES``; comments as filed items come to match and
+Hourly at :30, 08:30-17:30 weekdays Mountain. From the latest report of each trusted lane
+source it files one digest a day of the ``ticket`` items (amount changed within 90 days) not
+on an open ticket, within ``SAM_TASKS_STORAGE_FACILITIES``, a later run that day commenting
+new ones onto it; comments as filed items come to match and
 once a ticket may close; and resolves an item whose target changed or whose ticket closed,
 so it rejoins the next digest. ``STORAGE_QUOTA_TICKETS_ENABLED`` off, or ``--dry-run``:
 report only. A report over three days old fails that resource. Item rows
@@ -18,11 +19,12 @@ from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
 from scheduling.registry import TaskResult, task
-from scheduling.schedules import AnyOf, Weekly, to_local_naive
+from scheduling.schedules import BusinessHourly, to_local_naive
 from scheduling.tasks._notice_common import new_sam_session, positive_int_env
 
 _TZ = ZoneInfo('America/Denver')
-SCHEDULE = AnyOf(*(Weekly(day, 8, 30, tz='America/Denver') for day in range(5)))
+#: Hourly in business hours: the lane uploads at about :20, after HSG's hourly :05 quota file.
+SCHEDULE = BusinessHourly(minute=30, tz='America/Denver')
 
 OPERATOR = 'task:storage_quota_tickets'
 ENABLED_ENV = 'STORAGE_QUOTA_TICKETS_ENABLED'
@@ -66,6 +68,20 @@ def ticket_handle(resource_id: int, day: date) -> str:
 
 def open_key(resource_id: int, day: date) -> str:
     return f'storage_quota:{resource_id}:{day:%Y%m%d}:open'
+
+
+def added_key(resource_id: int, ticket: str, account_ids) -> str:
+    return f"storage_quota:{resource_id}:{ticket}:added:{','.join(map(str, sorted(account_ids)))}"
+
+
+def day_ticket(session, resource_id: int, day: date) -> Optional[str]:
+    """The key of the day's digest, from the ledger row its filing resolved (``detail`` is ``error``)."""
+    from sam.notify.models import NotificationLog
+    row = (session.query(NotificationLog.error)
+           .filter(NotificationLog.dedup_key == open_key(resource_id, day),
+                   NotificationLog.status == 'sent')
+           .order_by(NotificationLog.notification_log_id.desc()).first())
+    return row.error.removeprefix('found ').strip() if row and row.error else None
 
 
 def matched_key(resource_id: int, ticket: str, account_ids) -> str:
@@ -118,12 +134,14 @@ def plan_resource(items, open_rows, *, closed_tickets, matched_projcodes,
     return plan
 
 
-def digest_context(resource: str, report, items, prior: Dict[int, str]) -> dict:
-    """The ``storage_quota_ticket`` template's context."""
+def digest_context(resource: str, report, items, prior: Dict[int, str], *,
+                   addendum: bool = False) -> dict:
+    """The ``storage_quota_ticket`` template's context; ``addendum`` for a same-day comment."""
     def tib(x):
         return None if x is None else round(x, 2)
     return {
         'resource': resource,
+        'addendum': addendum,
         'report_date': report.report_date.isoformat(),
         'snapshot_date': report.snapshot_date.isoformat(sep=' ') if report.snapshot_date else None,
         'items': [{
@@ -210,6 +228,12 @@ def storage_quota_tickets(ctx) -> TaskResult:
         matched = {m['projcode'] for m in body.get('categories', {}).get('matched', ())}
         plan = plan_resource(items, [r for r in open_rows if r.status == 'filed'],
                              closed_tickets=closed, matched_projcodes=matched, scope=scope)
+        # Later runs add to the day's digest; once HSG closes it, new items wait for tomorrow's.
+        day_key = day_ticket(ctx.sam_session, res.resource_id, today)
+        rd['day_ticket'] = day_key
+        if day_key in closed and plan.file:
+            rd['deferred'] = len(plan.file)
+            plan.file = []
         rd.update({
             'stale': False, 'states': sd.summarize(items), 'file': len(plan.file),
             'kept': len(plan.keep), 'pending': sum(r.status == 'pending' for r in open_rows),
@@ -221,20 +245,22 @@ def storage_quota_tickets(ctx) -> TaskResult:
                        'prior_ticket': plan.prior.get(i.account_id)} for i in plan.file],
         })
         if plan.file:
-            context = digest_context(name, report, plan.file, plan.prior)
+            context = digest_context(name, report, plan.file, plan.prior,
+                                     addendum=day_key is not None)
             subject = _summary(name, len(plan.file), ticket_handle(res.resource_id, today))
             rd['digest'] = notifier.preview(Message(
                 kind=LEDGER_KIND, recipient=Recipient('preview', name='HSG', role='operator',
                                                       channel=Channel.TICKET),
                 subject=subject, context=context, dedup_key=None)).text
-        work.append((res, report, plan, [r for r in open_rows if r.status == 'pending']))
+        work.append((res, report, plan, [r for r in open_rows if r.status == 'pending'], day_key))
 
     if not writing:
         verb = 'dry run' if ctx.dry_run else 'shadow'
         return TaskResult(detail=detail, partial_failures=failures, message=(
             f'{verb}: ' + '; '.join(
                 f'{n}: {_skipped(r)}' if _skipped(r) else
-                f"{n}: would file {r['file']}, resolve {len(r['resolve'])}"
+                f"{n}: would {'add' if r['day_ticket'] else 'file'} {r['file']}, "
+                f"resolve {len(r['resolve'])}"
                 for n, r in detail['resources'].items())))
 
     # Guards, before any write.
@@ -249,7 +275,7 @@ def storage_quota_tickets(ctx) -> TaskResult:
                                       'nothing was filed')
     detail['provider'] = provider.name
     cap = positive_int_env(MAX_ENV, DEFAULT_MAX)
-    biggest = max((len(plan.file) for _, _, plan, _ in work), default=0)
+    biggest = max((len(plan.file) for _, _, plan, _, _ in work), default=0)
     if biggest > cap:
         raise DigestTooLarge(f'a digest of {biggest} items exceeds {MAX_ENV}={cap}; '
                              'nothing was filed', items=biggest, cap=cap)
@@ -276,7 +302,7 @@ def storage_quota_tickets(ctx) -> TaskResult:
         ledger.record(msg, status='sent', transport=provider.name, detail=ticket)
         return True
 
-    for res, report, plan, pending in work:
+    for res, report, plan, pending, day_key in work:
         rd = detail['resources'][res.resource_name]
         rd.update(filed=None, comments=0, recovered=0)
         still_open = {r.ticket_key for r in plan.keep}
@@ -319,6 +345,24 @@ def storage_quota_tickets(ctx) -> TaskResult:
 
         if not plan.file:
             continue
+        if day_key:
+            context = digest_context(res.resource_name, report, plan.file, plan.prior,
+                                     addendum=True)
+            text = notifier.preview(message(res, None, f'addendum to {day_key}', context)).text
+            accounts = [i.account_id for i in plan.file]
+            if not comment(res, day_key, added_key(res.resource_id, day_key, accounts), text):
+                failures += 1
+                continue
+            with status_factory() as s:
+                s.add_all(QuotaDriftItem(
+                    resource=res.resource_name, account_id=i.account_id, projcode=i.projcode,
+                    facility=i.facility, category=i.category, shape=i.shape, sam_tib=i.sam_tib,
+                    quota_tib=i.quota_tib, target_tib=i.target_tib, status='filed',
+                    ticket_key=day_key, prior_ticket_key=plan.prior.get(i.account_id),
+                    first_seen=ctx.now, last_seen=ctx.now, filed_at=ctx.now) for i in plan.file)
+                s.commit()
+            rd['added_to'] = day_key
+            continue
         handle = ticket_handle(res.resource_id, today)
         with status_factory() as s:
             rows = [QuotaDriftItem(
@@ -358,6 +402,7 @@ def storage_quota_tickets(ctx) -> TaskResult:
 
     return TaskResult(detail=detail, partial_failures=failures, message='; '.join(
         f'{n}: {_skipped(r)}' if _skipped(r) else
-        f"{n}: filed {r.get('filed') or 'nothing'} ({r['file']} items), "
+        (f"{n}: added {r['file']} items to {r['added_to']}, " if r.get('added_to') else
+         f"{n}: filed {r.get('filed') or 'nothing'} ({r['file']} items), ") +
         f"{len(r['resolve'])} resolved, {r.get('comments', 0)} comments"
         for n, r in detail['resources'].items()) + f' through {provider.name}')

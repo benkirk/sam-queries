@@ -49,7 +49,9 @@ with no project. Destor: 13 matched, 0 mismatches, WYOM0275 has a quota and no a
 ## Decisions (Ben, 2026-11-30)
 
 - The lane uploads its report to SAMuel; a k8s scheduled task files the tickets.
-- One digest ticket per run per resource, not one per project.
+- One digest ticket per day per resource, not one per project. The task runs hourly in
+  business hours (HSG's quota file refreshes hourly) and comments later same-day items onto
+  the day's ticket (Ben, 2026-11-30, revising "one per run" with a daily run).
 - Ticket only "quota differs" and "allocation has no quota", and only for recent changes
   (90 days). Older drift is a SAM-side review list. Expired quotas are reported only,
   split by the 90-day access policy; cleanup tickets are a later phase.
@@ -190,7 +192,8 @@ Steps 1 and 2 land before PR D so the first digest is not padded with SAM-side g
   still active, amount unchanged since the report). The facility lever is applied by the
   task at filing time only, so the task `detail` and the CLI listing always show the
   lab and CSL picture too.
-- `src/scheduling/tasks/storage_quota_tickets.py`, weekdays 08:30 Mountain,
+- `src/scheduling/tasks/storage_quota_tickets.py`, hourly at :30 08:30-17:30 weekdays Mountain
+  (Ben, 2026-11-30: one digest a day per resource, later runs comment new items onto it),
   `needs=('sam','status')`. Modeled on `xras_request_tickets.py`. Per resource:
   1. Take the latest report from the trusted source; a report older than 3 days fails the run.
   2. Filter by `SAM_TASKS_STORAGE_FACILITIES` (empty = all).

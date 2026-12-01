@@ -764,9 +764,9 @@ tasks:
     #                                         the operators' unix group masks against the
     #                                         directory; writes only SAM's own mask and
     #                                         entry rows. UNIX_GROUP_MASK.md)
-    #           storage_quota_tickets        (weekdays 08:30 MT; SHADOW: reads the lane's
-    #                                         quota reports and reports the HSG digest it
-    #                                         would file. Files only with
+    #           storage_quota_tickets        (hourly :30, 08:30-17:30 weekdays MT; SHADOW:
+    #                                         reads the lane's quota reports and reports
+    #                                         the HSG digest it would file. Files only with
     #                                         STORAGE_QUOTA_TICKETS_ENABLED below.
     #                                         STORAGE_QUOTA_DRIFT.md)
     # Disabled: account_queue_digest         (mails NUSD the open queue; Mon 08:00 MT.

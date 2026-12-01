@@ -1,4 +1,4 @@
-SAM's {{ resource }} allocations no longer match the filesystem quotas for the {{ items|length }} project{{ 's' if items|length != 1 else '' }} below. Each SAM amount changed in the last 90 days; please set each quota to SAM's amount.
+{% if addendum %}SAM found {{ items|length }} more project{{ 's' if items|length != 1 else '' }} since this ticket opened whose {{ resource }} quota{{ 's' if items|length != 1 else '' }} no longer match{{ 'es' if items|length == 1 else '' }} SAM's allocation; please set each quota to SAM's amount.{% else %}SAM's {{ resource }} allocations no longer match the filesystem quotas for the {{ items|length }} project{{ 's' if items|length != 1 else '' }} below. Each SAM amount changed in the last 90 days; please set each quota to SAM's amount.{% endif %}
 
 Report: {{ report_date }}{% if snapshot_date %} (quotas read {{ snapshot_date }}){% endif %}
 {% for i in items %}

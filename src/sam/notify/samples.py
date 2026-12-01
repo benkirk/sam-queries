@@ -369,6 +369,7 @@ def _hpc_group_ticket() -> Dict[str, Any]:
 def _storage_quota_ticket() -> Dict[str, Any]:
     return {
         'resource': 'Campaign_Store',
+        'addendum': False,
         'report_date': '2026-12-01',
         'snapshot_date': '2026-12-01 01:05:10',
         'items': [
@@ -591,6 +592,7 @@ VARIABLE_NOTES: Dict[str, str] = {
     'masks_url': 'Link to the Group masks tab in SAM, filtered to the group, or empty.',
     'requested_by': 'The operator who opened the mask in SAM.',
     'resource': 'Storage ticket: the disk resource, e.g. Campaign_Store.',
+    'addendum': "Storage ticket: true for a later run's comment adding projects to the day's ticket.",
     'report_date': "Storage ticket: the quota report's snapshot date.",
     'snapshot_date': 'Storage ticket: when the quota source was read, or empty.',
     'items': 'Storage ticket: one entry per project whose quota should change.',
