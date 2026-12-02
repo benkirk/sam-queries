@@ -3,7 +3,8 @@ learn the keys of tickets a mail filed, then refresh the status of open ones. Re
 
 Fail-open twice, like ``xras_api/comments.py``: no provider or unconfigured is
 ``skipped`` before any row; the tracker failing mid-loop stops the pass, keeps
-the stamps already made, and reports. Nothing here raises past a row.
+the stamps already made, and reports. A refresh refused for one key (a 403 on
+one issue) is stamped and skipped, not a stop. Nothing here raises past a row.
 """
 
 from __future__ import annotations
@@ -15,7 +16,8 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from sam.integration.tickets.base import TicketProvider, TicketSourceUnavailable
+from sam.integration.tickets.base import (TicketProvider, TicketRejected,
+                                         TicketSourceUnavailable)
 from sam.integration.tickets.models import ExternalTicket
 from sam.integration.tickets.queries import (ACCOUNT_REQUEST, learn_candidates,
                                              refresh_candidates)
@@ -36,6 +38,12 @@ DEFAULT_LOOKUP_MAX = 50
 #: What a mailed ticket is looked up by: (entity_type, ledger kind, the handle builder).
 LEARN_KINDS = ((ACCOUNT_REQUEST, 'account_ticket', ticket_handle),
                (MASK_ENTITY, MASK_TICKET_KIND, mask_ticket_handle))
+#: Refusals about the client, not the key: every later key would get the same answer.
+CLIENT_REFUSALS = frozenset({401, 429})
+
+
+def _refused_for_key(exc: TicketSourceUnavailable) -> bool:
+    return isinstance(exc, TicketRejected) and exc.status not in CLIENT_REFUSALS
 
 
 def learn_ticket_keys(session: Session, provider: TicketProvider, *,
@@ -77,13 +85,20 @@ def refresh_ticket_status(session: Session, provider: TicketProvider, *,
                           clock: datetime, limit: int) -> Dict[str, Any]:
     """Re-read open tickets not read in ``STALE_AFTER``; stamp ``closed_at`` the first
     time the tracker reports them done."""
-    counts: Dict[str, Any] = {'checked': 0, 'closed': 0, 'missing': 0, 'error': ''}
+    counts: Dict[str, Any] = {'checked': 0, 'closed': 0, 'missing': 0, 'refused': 0,
+                              'error': ''}
     for row in refresh_candidates(session, provider=provider.name, now=clock,
                                   stale_after=STALE_AFTER, limit=limit):
         counts['checked'] += 1
         try:
             ref = provider.get(row.ticket_key)
         except TicketSourceUnavailable as exc:
+            if _refused_for_key(exc):
+                # Stamped so the oldest-first queue moves past it (RC-40804 blocked it 2026-11).
+                counts['refused'] += 1
+                logger.warning('tickets: refresh refused for %s: %s', row.ticket_key, exc)
+                row.mark_synced(status=None, closed=None, when=clock)
+                continue
             counts['error'] = str(exc)
             logger.warning('tickets: refresh stopped at %s: %s', row.ticket_key, exc)
             break
@@ -112,7 +127,8 @@ def sync_tickets(session: Session, *, clock: datetime, limit: int = DEFAULT_LOOK
         learned = learn_ticket_keys(session, provider, clock=clock, limit=limit)
         refreshed = (refresh_ticket_status(session, provider, clock=clock, limit=limit)
                      if not learned['error'] else
-                     {'checked': 0, 'closed': 0, 'missing': 0, 'error': 'not attempted'})
+                     {'checked': 0, 'closed': 0, 'missing': 0, 'refused': 0,
+                      'error': 'not attempted'})
         runs[provider.name] = {'learn': learned, 'refresh': refreshed}
     return {'skipped': False, 'limit': limit, 'providers': runs}
 
@@ -126,6 +142,8 @@ def describe(result: Dict[str, Any]) -> str:
         learn, refresh = run['learn'], run['refresh']
         text = (f"{name}: {learn['learned']} learned of {learn['checked']}, "
                 f"{refresh['closed']} closed of {refresh['checked']} refreshed")
+        if refresh['refused']:
+            text += f", {refresh['refused']} refused"
         error = learn['error'] or (refresh['error'] if refresh['error'] != 'not attempted' else '')
         parts.append(f'{text} ({error})' if error else text)
     return 'tickets ' + '; '.join(parts)

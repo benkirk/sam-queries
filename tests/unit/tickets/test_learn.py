@@ -147,6 +147,50 @@ class TestRefresh:
         counts = refresh_ticket_status(session, fake_provider, clock=CLOCK, limit=500)
         assert counts['error'] == 'token rejected'
 
+    def _refuse(self, provider, key, exc):
+        real_get = provider.get
+
+        def get(k):
+            if k == key:
+                raise exc
+            return real_get(k)
+        provider.get = get
+
+    def _blocked_queue(self, session, provider):
+        """The oldest row is the one the tracker refuses; a later one has closed."""
+        stale = CLOCK - timedelta(days=28)
+        refused = make_external_ticket(session, entity_id=-55, provider='fake',
+                                       ticket_key='FAKE-NOPE', status='Open', synced_at=stale)
+        later = make_external_ticket(session, entity_id=-56, provider='fake',
+                                     ticket_key='FAKE-56', synced_at=stale + timedelta(hours=1))
+        provider.add('h', key='FAKE-56', status='Resolved', closed=True)
+        return refused, later
+
+    def test_a_key_refused_first_in_line_does_not_stop_the_pass(self, session, fake_provider):
+        refused, later = self._blocked_queue(session, fake_provider)
+        self._refuse(fake_provider, 'FAKE-NOPE',
+                     TicketRejected('GET .../FAKE-NOPE -> HTTP 403: token rejected', status=403))
+        counts = refresh_ticket_status(session, fake_provider, clock=CLOCK, limit=500)
+        assert (counts['refused'], counts['closed'], counts['error']) == (1, 1, '')
+        assert later.closed_at == CLOCK
+        assert (refused.status, refused.closed_at, refused.synced_at) == ('Open', None, CLOCK), (
+            'stamped, so the next pass does not start at it again')
+
+    @pytest.mark.parametrize('status', [401, 429])
+    def test_a_client_refusal_still_stops(self, session, fake_provider, status):
+        refused, later = self._blocked_queue(session, fake_provider)
+        self._refuse(fake_provider, 'FAKE-NOPE', TicketRejected('no', status=status))
+        counts = refresh_ticket_status(session, fake_provider, clock=CLOCK, limit=500)
+        assert (counts['refused'], counts['error']) == (0, 'no')
+        assert later.closed_at is None and refused.synced_at != CLOCK
+
+    def test_an_outage_still_stops(self, session, fake_provider):
+        refused, later = self._blocked_queue(session, fake_provider)
+        self._refuse(fake_provider, 'FAKE-NOPE', TicketSourceUnavailable('down'))
+        counts = refresh_ticket_status(session, fake_provider, clock=CLOCK, limit=500)
+        assert (counts['refused'], counts['error']) == (0, 'down')
+        assert later.closed_at is None and refused.synced_at != CLOCK
+
 
 class TestSync:
     REASON = 'no ticket provider has reads on (JIRA_ENABLED)'
@@ -195,3 +239,11 @@ class TestSync:
         result = sync_tickets(session, clock=CLOCK, providers=[fake_provider], limit=500)
         assert not result['skipped'] and result['providers']['fake']['learn']['learned'] >= 1
         assert describe(result).startswith('tickets fake: ')
+
+    def test_describe_names_the_refused(self, session, fake_provider):
+        make_external_ticket(session, entity_id=-57, provider='fake', ticket_key='FAKE-57')
+        fake_provider.raise_on = {'get'}
+        fake_provider.raise_with = TicketRejected('forbidden', status=403)
+        result = sync_tickets(session, clock=CLOCK, providers=[fake_provider], limit=500)
+        assert result['providers']['fake']['refresh']['refused'] == 1
+        assert describe(result).endswith('refreshed, 1 refused')
