@@ -36,8 +36,8 @@ VENDOR_ASSETS = {
     },
     'bootstrap-css': {
         'kind': 'css',
-        'path': 'vendor/bootstrap-5.3.8/bootstrap.min.css',
-        'sha384': 'sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB',
+        'path': 'vendor/bootstrap-5.3.9/bootstrap.min.css',
+        'sha384': 'sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX',
     },
     'fontawesome-css': {
         # FA7 ships woff2-only webfonts (no ttf); family name is
@@ -49,8 +49,8 @@ VENDOR_ASSETS = {
     # ---- JS ----
     'bootstrap-js': {
         'kind': 'js',
-        'path': 'vendor/bootstrap-5.3.8/bootstrap.bundle.min.js',
-        'sha384': 'sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI',
+        'path': 'vendor/bootstrap-5.3.9/bootstrap.bundle.min.js',
+        'sha384': 'sha384-WyOxWvTyr1QaMPfiPJSv76iReVthorl5uWlFtZPyK0IEB0hGzo9y5Bp9mYanr8Bu',
     },
     'htmx': {
         # unpkg's https://unpkg.com/htmx.org@2.0.10 302s to dist/htmx.min.js;
