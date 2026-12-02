@@ -22,7 +22,8 @@ version-tied workarounds — and points back to the README for the file swap.
 
 Work top to bottom. Steps 1–4 are investigate-and-decide (no file changes);
 5–7 apply a bump; 8–9 verify and hand off. Steps 1–4 are the reason this skill
-exists — do them even for a "trivial" patch bump.
+exists — do them even for a "trivial" patch bump. The baseline, checkpoints and
+per-asset tests are in `docs/plans/implemented/VENDORED_ASSET_UPDATES.md`.
 
 ## 1. Inventory what we actually ship
 
