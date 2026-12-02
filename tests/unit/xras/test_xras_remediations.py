@@ -628,8 +628,10 @@ class TestPendingWorkToggle:
     @staticmethod
     def _owed():
         # Entered after the repoint, so an `unknown` push state is owed (is_pending_work).
+        # Relative to today: the fragment's default 30-day window hides an older entry.
         payload = _payload('EXAM0001')
-        payload['actions'][0]['entryDate'] = '2026-11-01T00:00:00Z'
+        entered = datetime.now() - timedelta(days=5)
+        payload['actions'][0]['entryDate'] = entered.strftime('%Y-%m-%dT00:00:00Z')
         return payload
 
     @staticmethod
