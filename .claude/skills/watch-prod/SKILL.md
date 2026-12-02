@@ -154,6 +154,7 @@ items come and go. Never write the list into a timer's prompt: the prompt outliv
 the item, and a deleted Job stayed "do not re-flag" for the life of one timer.
 The `ldapsync:` line is the LDAP sync daemon's calls since its 2026-11-02 repoint; any
 5xx FAILs. Read it with `watch-tomcat` §4.
+The `tickets:` line: open `external_ticket` rows and the oldest read (60-80m is normal); a WARN (over 180m) means the hourly refresh is stopping, and `account_requests_reconcile`'s message says why.
 
 ## 4. The daily full sweep is expected
 

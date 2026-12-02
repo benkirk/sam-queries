@@ -391,8 +391,8 @@ changes except one enum member.
   `config.auth`, `(connect, read)` timeouts; `get` retries 5xx/socket with
   `2**attempt` backoff, 404 → `None`, other 4xx → `TicketRejected`; `post` is
   **one attempt**, 4xx → `TicketRejected(status, errors)` from
-  `errorMessages`+`errors`, else `TicketSourceUnavailable`; 401/403 message says
-  "token rejected"); `JiraServiceDeskProvider(TicketProvider)` **composes** the
+  `errorMessages`+`errors`, else `TicketSourceUnavailable`; a 401 message says
+  "token rejected", a 403 keeps Jira's reason); `JiraServiceDeskProvider(TicketProvider)` **composes** the
   transport (constructor arg, so tests inject a fake without `requests`; a
   future `JiraSoftwareProvider` reuses it the same way, no inheritance between
   providers). `create` = `guard_write()`, `POST /rest/servicedeskapi/request`
@@ -677,6 +677,7 @@ green on MySQL and Postgres; `helm/tests/test-cronjob-render.sh` and
 | — | in-request circuit breaker: after one provider outage, the rest of that request (a roster) files by mail | a 30-row roster against a dead desk would otherwise wait out 30 connect timeouts |
 | — | `request_views` builds each link from the provider the row stores, not the current selector | a link survives `TICKET_PROVIDER` going back to mail |
 | — | refresh stamps a vanished ticket (404) as read; a reopened ticket stays closed in SAM | stops hourly re-asks; reopen is rare |
+| a tracker failure mid-loop stops the refresh | a 4xx other than 401 or 429 on one key is `refused`: stamped, named in the counts (`refused_keys`, five at most) and skipped; a 401, a 429 or an outage still stops | RC-40804 answered 403 from 2026-11-04 and, never stamped, led every pass for four weeks (#1001) |
 | refresh open tickets not read in 6 h; cap 25 per pass | every hourly run (threshold 50 min, since slot stamps are exactly 60 min apart); cap `SAM_TASKS_TICKET_LOOKUP_MAX` 50 per half | Ben, 2026-09-26: a closed-without-account ticket should surface within the hour, and a pasted roster is easily 40 open tickets |
 | card key link in the status cell (as text, since the cell was a collapse trigger) | the Status cell is no longer a collapse trigger, so the key links there too; queue rows are one line, with Kind (purpose, origin) and Ready (readiness, address, invitation) as glyphs whose words sit in `title`/`aria-label`; the full email is in the details | Ben's UX pass after the smoke; rows went from 69 px to 53 px |
 | — | the ticket's "Requested via" line names who verified the address: "self-registration (address vouched for by <operator>)" when an operator vouched | the builder keyed on who created the row, so a vouched self-registration claimed "email address verified" (seen on RC-40275, fixed on RC-40276) |

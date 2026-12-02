@@ -148,7 +148,8 @@ class TestTheTicketPass:
         assert tickets['skipped'] is False and tickets['limit'] == 3
         run = tickets['providers']['fake']
         assert set(run['learn']) == {'checked', 'learned', 'missed', 'error'}
-        assert set(run['refresh']) == {'checked', 'closed', 'missing', 'error'}
+        assert set(run['refresh']) == {'checked', 'closed', 'missing', 'refused',
+                                       'refused_keys', 'error'}
         assert result.state == 'succeeded'
 
     def test_a_tracker_outage_is_not_a_red_job(self, ctx, session, monkeypatch):

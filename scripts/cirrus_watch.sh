@@ -11,6 +11,8 @@
 #     watch-prod skill), read from the prod DB (skipped when the env has no
 #     DB host: the read is MySQL-only and dev SAM is Postgres; dev's rows are
 #     read with psql)
+#   - help-desk tickets — how long ago the oldest open external_ticket row
+#     was last read (same DB read; a stopped refresh is otherwise silent)
 #   - web traffic — gunicorn 2xx/3xx/4xx/5xx, latency percentiles, slow (>5s)
 #     requests, query-count hits (an N+1 shape, whatever its latency),
 #     probe-path hits, from the webapp pod logs
@@ -202,6 +204,28 @@ elif [[ "$MAXID" -gt "$LASTID" ]]; then
     [[ "${NONOK:-0}" -gt 0 ]] && warn "xras: $NONOK of $((MAXID-LASTID)) new row(s) non-2xx — classify per the watch-prod skill"
 else
     echo "xras: quiet (still #$MAXID)"
+fi
+
+# --- 1b. help-desk ticket refresh (staleness) -------------------------------
+# The reconcile task re-reads every open external_ticket row about hourly and
+# stamps it, a refused one included, so an old oldest stamp means the pass is
+# stopping. One 403 did that for four weeks under green runs (#1001).
+# synced_at is the app's naive-Mountain slot clock, hence TZ on the subtraction.
+TICKET_STALE_MIN="${WATCH_TICKET_STALE_MIN:-180}"
+if [[ -n "$MAXID" ]]; then
+    TK=$(q "SELECT (SELECT COUNT(*) FROM external_ticket WHERE closed_at IS NULL), ticket_key,
+                   DATE_FORMAT(synced_at,'%Y-%m-%dT%H:%i:%s')
+            FROM external_ticket WHERE closed_at IS NULL AND synced_at IS NOT NULL
+            ORDER BY synced_at, external_ticket_id LIMIT 1;" || true)
+    read -r TK_OPEN TK_KEY TK_READ <<<"${TK:-}"
+    if [[ -z "${TK_READ:-}" ]]; then
+        echo "tickets: none open"
+    else
+        TK_AGE=$(TZ=America/Denver python3 -c 'import sys, datetime as d
+print(int((d.datetime.now() - d.datetime.fromisoformat(sys.argv[1])).total_seconds() // 60))' "$TK_READ" 2>/dev/null || echo '?')
+        echo "tickets: $TK_OPEN open, oldest read ${TK_AGE}m ago ($TK_KEY)"
+        [[ "$TK_AGE" != '?' && "$TK_AGE" -gt "$TICKET_STALE_MIN" ]] && warn "tickets: $TK_KEY last read ${TK_AGE}m ago (limit ${TICKET_STALE_MIN}m) — the hourly refresh is stopping; read account_requests_reconcile's message"
+    fi
 fi
 
 # --- 2. general web traffic (rolling ${WINDOW} snapshot) --------------------
