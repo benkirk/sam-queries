@@ -40,6 +40,8 @@ LEARN_KINDS = ((ACCOUNT_REQUEST, 'account_ticket', ticket_handle),
                (MASK_ENTITY, MASK_TICKET_KIND, mask_ticket_handle))
 #: Refusals about the client, not the key: every later key would get the same answer.
 CLIENT_REFUSALS = frozenset({401, 429})
+#: Refused keys named in the counts and the task message; the pod log is not kept.
+REFUSED_KEYS_MAX = 5
 
 
 def _refused_for_key(exc: TicketSourceUnavailable) -> bool:
@@ -86,7 +88,7 @@ def refresh_ticket_status(session: Session, provider: TicketProvider, *,
     """Re-read open tickets not read in ``STALE_AFTER``; stamp ``closed_at`` the first
     time the tracker reports them done."""
     counts: Dict[str, Any] = {'checked': 0, 'closed': 0, 'missing': 0, 'refused': 0,
-                              'error': ''}
+                              'refused_keys': [], 'error': ''}
     for row in refresh_candidates(session, provider=provider.name, now=clock,
                                   stale_after=STALE_AFTER, limit=limit):
         counts['checked'] += 1
@@ -96,6 +98,8 @@ def refresh_ticket_status(session: Session, provider: TicketProvider, *,
             if _refused_for_key(exc):
                 # Stamped so the oldest-first queue moves past it (RC-40804 blocked it 2026-11).
                 counts['refused'] += 1
+                if len(counts['refused_keys']) < REFUSED_KEYS_MAX:
+                    counts['refused_keys'].append(row.ticket_key)
                 logger.warning('tickets: refresh refused for %s: %s', row.ticket_key, exc)
                 row.mark_synced(status=None, closed=None, when=clock)
                 continue
@@ -128,7 +132,7 @@ def sync_tickets(session: Session, *, clock: datetime, limit: int = DEFAULT_LOOK
         refreshed = (refresh_ticket_status(session, provider, clock=clock, limit=limit)
                      if not learned['error'] else
                      {'checked': 0, 'closed': 0, 'missing': 0, 'refused': 0,
-                      'error': 'not attempted'})
+                      'refused_keys': [], 'error': 'not attempted'})
         runs[provider.name] = {'learn': learned, 'refresh': refreshed}
     return {'skipped': False, 'limit': limit, 'providers': runs}
 
@@ -143,7 +147,10 @@ def describe(result: Dict[str, Any]) -> str:
         text = (f"{name}: {learn['learned']} learned of {learn['checked']}, "
                 f"{refresh['closed']} closed of {refresh['checked']} refreshed")
         if refresh['refused']:
-            text += f", {refresh['refused']} refused"
+            keys = list(refresh['refused_keys'])
+            if refresh['refused'] > len(keys):
+                keys.append('...')
+            text += f", {refresh['refused']} refused ({', '.join(keys)})"
         error = learn['error'] or (refresh['error'] if refresh['error'] != 'not attempted' else '')
         parts.append(f'{text} ({error})' if error else text)
     return 'tickets ' + '; '.join(parts)

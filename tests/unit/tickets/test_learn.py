@@ -172,6 +172,7 @@ class TestRefresh:
                      TicketRejected('GET .../FAKE-NOPE -> HTTP 403: token rejected', status=403))
         counts = refresh_ticket_status(session, fake_provider, clock=CLOCK, limit=500)
         assert (counts['refused'], counts['closed'], counts['error']) == (1, 1, '')
+        assert counts['refused_keys'] == ['FAKE-NOPE']
         assert later.closed_at == CLOCK
         assert (refused.status, refused.closed_at, refused.synced_at) == ('Open', None, CLOCK), (
             'stamped, so the next pass does not start at it again')
@@ -246,4 +247,12 @@ class TestSync:
         fake_provider.raise_with = TicketRejected('forbidden', status=403)
         result = sync_tickets(session, clock=CLOCK, providers=[fake_provider], limit=500)
         assert result['providers']['fake']['refresh']['refused'] == 1
-        assert describe(result).endswith('refreshed, 1 refused')
+        assert describe(result).endswith('refreshed, 1 refused (FAKE-57)')
+
+    def test_describe_caps_the_named_keys(self):
+        refresh = {'checked': 7, 'closed': 0, 'missing': 0, 'refused': 7,
+                   'refused_keys': ['A-1', 'A-2', 'A-3', 'A-4', 'A-5'], 'error': ''}
+        learn = {'checked': 0, 'learned': 0, 'missed': 0, 'error': ''}
+        line = describe({'skipped': False,
+                         'providers': {'fake': {'learn': learn, 'refresh': refresh}}})
+        assert line.endswith('7 refused (A-1, A-2, A-3, A-4, A-5, ...)')
