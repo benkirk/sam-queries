@@ -205,7 +205,8 @@ class _JiraTransport:
     def _reject(self, method: str, url: str, response) -> TicketRejected:
         status = response.status_code
         errors = _error_lines(response)
-        reason = ('token rejected' if status in (401, 403)
+        # A 403 is about the issue or the action, not the credential: keep Jira's reason.
+        reason = ('token rejected' if status == 401
                   else '; '.join(errors) or response.reason or 'refused')
         return TicketRejected(f'{method} {url} -> HTTP {status}: {reason}',
                               status=status, errors=errors)
