@@ -53,11 +53,11 @@ VENDOR_ASSETS = {
         'sha384': 'sha384-WyOxWvTyr1QaMPfiPJSv76iReVthorl5uWlFtZPyK0IEB0hGzo9y5Bp9mYanr8Bu',
     },
     'htmx': {
-        # unpkg's https://unpkg.com/htmx.org@2.0.10 302s to dist/htmx.min.js;
-        # this is that final response body.
+        # The v2.0.11 GitHub release asset htmx.min.js; byte-identical to
+        # jsdelivr npm/htmx.org@2.0.11/dist/htmx.min.js.
         'kind': 'js',
-        'path': 'vendor/htmx/htmx-2.0.10.min.js',
-        'sha384': 'sha384-H5SrcfygHmAuTDZphMHqBJLc3FhssKjG7w/CeCpFReSfwBWDTKpkzPP8c+cLsK+V',
+        'path': 'vendor/htmx/htmx-2.0.11.min.js',
+        'sha384': 'sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg',
     },
 }
 

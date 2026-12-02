@@ -221,7 +221,7 @@ The grep in step 3 catches any added since; this table is the starting set.
   `--bs-secondary-rgb`; color utilities carry `!important`
   (`docs/plans/implemented/DARK_MODE_STRAGGLERS.md`, `static/css/*`). A Bootstrap
   minor can change these tokens — diff the compiled variables.
-- **htmx (currently 2.0.10).** A dangling `hx-target` emits
+- **htmx (currently 2.0.11).** A dangling `hx-target` emits
   `console.error("htmx:targetError")` but a dangling `data-bs-target` emits
   nothing — this asymmetry is why the modal-shell contract is a Python gate, not
   a browser sweep; GET requests append params to the path (needs
