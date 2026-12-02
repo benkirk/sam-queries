@@ -20,11 +20,12 @@ from webapp.utils.static_assets import (
     UNVERSIONED_MAX_AGE,
     asset_version,
 )
+from webapp.vendor_assets import VENDOR_ASSETS
 
 # An app-owned asset and a vendored one: both must behave identically, because
 # the rule keys on `?v=` and not on the path.
 APP_ASSET = 'js/form-helpers.js'
-VENDOR_ASSET = 'vendor/htmx/htmx-2.0.11.min.js'
+VENDOR_ASSET = VENDOR_ASSETS['htmx']['path']
 
 TEMPLATE_ROOT = REPO_ROOT / 'src' / 'webapp' / 'templates'
 

@@ -93,8 +93,7 @@ Invariants:
   files in the same commit, and `git add` the new files before the docs gate
   (its cited-path check sees tracked files only).
 - Update the version wherever prose names it: the vendor README table,
-  `CLAUDE.md` (Bootstrap), the skill's "htmx (currently …)" line, and
-  `tests/unit/gates/test_static_assets.py` (the htmx path).
+  `CLAUDE.md` (Bootstrap) and the skill's "htmx (currently …)" line.
 - Keep the relative layouts the CSS resolves: Font Awesome's `../webfonts/` and
   the Poppins `*.woff2` files.
 
