@@ -169,7 +169,7 @@ class TestRefresh:
     def test_a_key_refused_first_in_line_does_not_stop_the_pass(self, session, fake_provider):
         refused, later = self._blocked_queue(session, fake_provider)
         self._refuse(fake_provider, 'FAKE-NOPE',
-                     TicketRejected('GET .../FAKE-NOPE -> HTTP 403: token rejected', status=403))
+                     TicketRejected('GET .../FAKE-NOPE -> HTTP 403: Forbidden', status=403))
         counts = refresh_ticket_status(session, fake_provider, clock=CLOCK, limit=500)
         assert (counts['refused'], counts['closed'], counts['error']) == (1, 1, '')
         assert counts['refused_keys'] == ['FAKE-NOPE']

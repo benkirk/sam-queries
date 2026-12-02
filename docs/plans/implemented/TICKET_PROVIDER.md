@@ -391,8 +391,8 @@ changes except one enum member.
   `config.auth`, `(connect, read)` timeouts; `get` retries 5xx/socket with
   `2**attempt` backoff, 404 → `None`, other 4xx → `TicketRejected`; `post` is
   **one attempt**, 4xx → `TicketRejected(status, errors)` from
-  `errorMessages`+`errors`, else `TicketSourceUnavailable`; 401/403 message says
-  "token rejected"); `JiraServiceDeskProvider(TicketProvider)` **composes** the
+  `errorMessages`+`errors`, else `TicketSourceUnavailable`; a 401 message says
+  "token rejected", a 403 keeps Jira's reason); `JiraServiceDeskProvider(TicketProvider)` **composes** the
   transport (constructor arg, so tests inject a fake without `requests`; a
   future `JiraSoftwareProvider` reuses it the same way, no inheritance between
   providers). `create` = `guard_write()`, `POST /rest/servicedeskapi/request`

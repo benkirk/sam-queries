@@ -201,7 +201,9 @@ class TestCreate:
     @pytest.mark.parametrize('status,body,match', [
         (400, {'errorMessage': 'requestTypeId is invalid'}, 'requestTypeId is invalid'),
         (401, {}, 'token rejected'),
-        (403, {}, 'token rejected'),
+        (403, {'errorMessages': ['You do not have permission to see this issue']},
+         'HTTP 403: You do not have permission'),
+        (403, {}, 'HTTP 403: R'),
     ])
     def test_a_4xx_is_rejected_with_its_status(self, status, body, match):
         provider, _ = _provider(_response(status, body))
