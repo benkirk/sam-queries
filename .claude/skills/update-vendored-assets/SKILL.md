@@ -229,7 +229,8 @@ The grep in step 3 catches any added since; this table is the starting set.
   chart renders (`docs/plans/implemented/FRONTEND_TEST_NET.md`,
   `docs/plans/implemented/MOBILE_CHARTS.md`, `static/js/layout-axis.js`).
   **htmx is the highest-value changelog to read** — its event and request
-  behavior is load-bearing across the dashboards.
+  behavior is load-bearing across the dashboards. htmx 4 is parked: re-check
+  the signals in `docs/plans/HTMX_4_MIGRATION.md` rather than re-researching.
 - **Font Awesome.** The entry-point CSS resolves webfonts by relative
   `../webfonts/` `url()`, which no `url_for` can reach — the short-TTL branch of
   the cache-header rule exists for exactly these (`.claude/rules/webapp-ui.md` §11), and their
@@ -244,7 +245,5 @@ The grep in step 3 catches any added since; this table is the starting set.
   `<style>` / `on*` / `hx-on:` is blocked; the htmx-config hardening meta tag is
   mandatory (`docs/plans/implemented/CSP.md`). A vendored bump must keep
   `script-src 'self'` with no new origin (step 8).
-- **jQuery — removed.** No longer vendored. Its sole consumer
-  (`static/js/lazy-loading.js`) was rewritten in vanilla JS and the asset
-  dropped, since Bootstrap 5's bundle does not depend on jQuery. If a new
-  library ever wants it back, that is a fresh vendoring decision, not a bump.
+- **jQuery.** Not vendored; Bootstrap 5's bundle does not need it. A library
+  that wants it is a fresh vendoring decision, not a bump.
