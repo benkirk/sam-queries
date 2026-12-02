@@ -22,7 +22,8 @@ version-tied workarounds — and points back to the README for the file swap.
 
 Work top to bottom. Steps 1–4 are investigate-and-decide (no file changes);
 5–7 apply a bump; 8–9 verify and hand off. Steps 1–4 are the reason this skill
-exists — do them even for a "trivial" patch bump.
+exists — do them even for a "trivial" patch bump. The baseline, checkpoints and
+per-asset tests are in `docs/plans/implemented/VENDORED_ASSET_UPDATES.md`.
 
 ## 1. Inventory what we actually ship
 
@@ -221,7 +222,7 @@ The grep in step 3 catches any added since; this table is the starting set.
   `--bs-secondary-rgb`; color utilities carry `!important`
   (`docs/plans/implemented/DARK_MODE_STRAGGLERS.md`, `static/css/*`). A Bootstrap
   minor can change these tokens — diff the compiled variables.
-- **htmx (currently 2.0.10).** A dangling `hx-target` emits
+- **htmx (currently 2.0.11).** A dangling `hx-target` emits
   `console.error("htmx:targetError")` but a dangling `data-bs-target` emits
   nothing — this asymmetry is why the modal-shell contract is a Python gate, not
   a browser sweep; GET requests append params to the path (needs
@@ -229,7 +230,8 @@ The grep in step 3 catches any added since; this table is the starting set.
   chart renders (`docs/plans/implemented/FRONTEND_TEST_NET.md`,
   `docs/plans/implemented/MOBILE_CHARTS.md`, `static/js/layout-axis.js`).
   **htmx is the highest-value changelog to read** — its event and request
-  behavior is load-bearing across the dashboards.
+  behavior is load-bearing across the dashboards. htmx 4 is parked: re-check
+  the signals in `docs/plans/HTMX_4_MIGRATION.md` rather than re-researching.
 - **Font Awesome.** The entry-point CSS resolves webfonts by relative
   `../webfonts/` `url()`, which no `url_for` can reach — the short-TTL branch of
   the cache-header rule exists for exactly these (`.claude/rules/webapp-ui.md` §11), and their
@@ -244,7 +246,5 @@ The grep in step 3 catches any added since; this table is the starting set.
   `<style>` / `on*` / `hx-on:` is blocked; the htmx-config hardening meta tag is
   mandatory (`docs/plans/implemented/CSP.md`). A vendored bump must keep
   `script-src 'self'` with no new origin (step 8).
-- **jQuery — removed.** No longer vendored. Its sole consumer
-  (`static/js/lazy-loading.js`) was rewritten in vanilla JS and the asset
-  dropped, since Bootstrap 5's bundle does not depend on jQuery. If a new
-  library ever wants it back, that is a fresh vendoring decision, not a bump.
+- **jQuery.** Not vendored; Bootstrap 5's bundle does not need it. A library
+  that wants it is a fresh vendoring decision, not a bump.
