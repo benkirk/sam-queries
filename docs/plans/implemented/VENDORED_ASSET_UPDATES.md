@@ -20,7 +20,7 @@ The mechanical file swap lives in `src/webapp/static/vendor/README.md`
 | Asset | Shipped → candidate | Class | Fixes a workaround? | Breaks something we rely on? | Result |
 |---|---|---|---|---|---|
 | Bootstrap | 5.3.8 → 5.3.9 | Safe | no | No. twbs#43319 reads `data-bs-title` / `data-bs-content` as literal strings instead of coercing `"9.90"` or `"true"`, which our `help.html` macros feed: a small fix. No `--bs-*` token change beyond `--bs-modal-width` scoped to the new `.modal-xxl`. | taken |
-| htmx | 2.0.10 → 2.0.11 | Safe | no | No. Fixes OOB target lookup when the context element is detached (14 templates use `hx-swap-oob`); adds the opt-in `<hx-partial>` tag. | taken |
+| htmx | 2.0.10 → 2.0.11 | Safe | no | No. Fixes OOB target lookup when the context element is detached (17 templates and three Python-built badges use `hx-swap-oob`); adds the opt-in `<hx-partial>` tag. | taken |
 | Font Awesome Free | 7.3.1 | current | | | none |
 | Poppins | Google Fonts v24 | current | | | none |
 | NWSC user agreement | blob `5c2cca1c` | current (blob SHA matches `NCAR/HPC-Docs` main) | | | none |
