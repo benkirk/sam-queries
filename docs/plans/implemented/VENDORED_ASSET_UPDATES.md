@@ -93,7 +93,8 @@ Invariants:
   files in the same commit, and `git add` the new files before the docs gate
   (its cited-path check sees tracked files only).
 - Update the version wherever prose names it: the vendor README table,
-  `CLAUDE.md` (Bootstrap) and the skill's "htmx (currently …)" line.
+  `CLAUDE.md` (Bootstrap), the skill's "htmx (currently …)" line and the deck
+  slide in `docs/presentations/samuel/_D-security.qmd`.
 - Keep the relative layouts the CSS resolves: Font Awesome's `../webfonts/` and
   the Poppins `*.woff2` files.
 
