@@ -17,7 +17,8 @@ from typing import Any, Dict, List, Optional, Sequence
 from sqlalchemy.orm import Session
 
 from sam import fmt
-from sam.core.account_requests import (CREATED_BY_SELF, PURPOSE_REACTIVATION, AccountRequest,
+from sam.core.account_requests import (CREATED_BY_SELF, PURPOSE_ENROLLMENT,
+                                       PURPOSE_REACTIVATION, AccountRequest,
                                        AccountRequestEvent)
 from sam.notify import Message, Recipient
 
@@ -373,6 +374,8 @@ def build_ticket_message(row: AccountRequest, *, view: Dict[str, Any], recipient
             'request_id': row.account_request_id,
             'queue_url': queue_url,
             'reactivate_username': row.xras_username if reactivation else '',
+            # Reconcile adds the membership itself, matched by this email.
+            'auto_enroll': bool(row.purpose == PURPOSE_ENROLLMENT and view['project_code']),
         },
         entity=('account_request', row.account_request_id),
         projcode=view['project_code'] or None,

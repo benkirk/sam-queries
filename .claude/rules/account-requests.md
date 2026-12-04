@@ -40,8 +40,14 @@ Loaded with the account-request model, its manage layer and `/register`.
   bound to `invite_sent_at`, is the capability); submitting updates the sponsor's
   row in place and mails the invitee a receipt. `invite_only` events close every
   self-service path. Record: `docs/plans/implemented/ACCOUNT_INVITE_LINKS.md`.
+  Why a sponsor row is stuck is one derivation, `invite_status_of` (`sam/queries/account_requests.py`:
+  not_sent / awaiting / expired at `ACCOUNT_INVITE_TTL_DAYS` / completed), read by the
+  Invitations tab, the Accounts card's Invitation facet and Send/Resend, and the lead's My
+  Accounts card hint (`pending_invitations_by_project`).
   **NUSD's handoff is one text-only Jira ticket per request** (`account_ticket`,
-  `register/handoff_mail.py`, ACCOUNT_REGISTRATION.md D22); the digest stays off.
+  `register/handoff_mail.py`, ACCOUNT_REGISTRATION.md D22); the digest stays off. An
+  enrollment's ticket tells NUSD the membership is automatic only if the account carries
+  the request's email (`auto_enroll`), the match reconcile fulfills by.
   A visitor's allocation request (`/request/`, `register/allocation_request.py`) is always
   mounted and independent of `/register`: `XRAS_SUBMIT_ANONYMOUS_ENABLED` serves it and
   `ALLOCATION_REQUEST_LOGIN_REQUIRED` keeps it to signed-in users. It registers with `purpose='submission'` through the same

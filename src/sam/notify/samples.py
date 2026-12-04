@@ -320,6 +320,7 @@ def _account_ticket() -> Dict[str, Any]:
         'request_id': 41,
         'queue_url': 'https://sam.hpc.ucar.edu/admin/account-requests?request=41',
         'reactivate_username': '',
+        'auto_enroll': True,
     }
 
 
@@ -565,6 +566,7 @@ VARIABLE_NOTES: Dict[str, str] = {
     'email': "The requester's email address.",
     'requested_via': "How the request arrived: self-registration, an invitation, XRAS or an operator.",
     'reactivate_username': 'The inactive SAM username to reactivate, or empty for a new account.',
+    'auto_enroll': 'True when SAM adds the person to the project itself once an account holds this email.',
     'organization': "The requester's institution, or empty.",
     'academic_status': "The requester's academic status, or empty.",
     'residence_country': "The requester's country of residence, or empty.",

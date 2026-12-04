@@ -353,6 +353,28 @@ class TestTicketMessage:
         assert message.entity == ('account_request', row.account_request_id)
         assert message.requested_by == 'benkirk'
 
+    def _body(self, session, row):
+        from sam.notify.render import TemplateRenderer
+        message = build_ticket_message(row, view=self._view(session, row),
+                                       recipient='help@example.invalid', requested_by='op')
+        body = TemplateRenderer().env.get_template('account_ticket.txt').render(
+            **message.context)
+        return message, ' '.join(body.split())
+
+    def test_an_enrollment_says_the_membership_waits_on_a_matching_email(self, session):
+        row = make_account_request(session, purpose='enrollment')
+        message, body = self._body(session, row)
+        assert message.context['auto_enroll'] is True
+        assert 'Create the account only' in body
+        assert 'ONLY IF the new account carries this email' in body
+        assert row.email in body.split('primary or a secondary address:')[1]
+        assert 'NOT added' in body
+
+    def test_a_standalone_request_has_no_membership_line(self, session):
+        message, body = self._body(session, make_account_request(session))
+        assert message.context['auto_enroll'] is False
+        assert 'Create the account only' not in body
+
     def test_a_self_registration_without_an_agreement(self, session):
         row = make_account_request(session, by='self', verified_by='self')
         message = build_ticket_message(row, view=self._view(session, row),
