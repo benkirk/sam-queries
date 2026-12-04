@@ -546,7 +546,7 @@ VARIABLE_NOTES: Dict[str, str] = {
     'rows.state': "'submitted' or 'claimed'.",
     'rows.assignee': 'The operator who claimed it, or empty.',
     'rows.note': "The sponsor's or requester's note, one line, or empty.",
-    'rows.invite': "Invitation link status: 'awaiting invitee', 'completed <date>', or empty.",
+    'rows.invite': "Invitation link status: 'awaiting invitee', 'link expired', 'link not sent', 'completed <date>', or empty.",
     'queue_url': 'Link to the queue in SAM (the ticket: pinned to its request), or empty.',
     'verify_url': 'The signed verification link.',
     'code': 'The six-digit code to type on the page the requester is on.',
