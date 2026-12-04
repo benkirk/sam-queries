@@ -226,12 +226,29 @@ pasted person, with the event attached. With the checkbox ticked:
 
 ## Queue surfaces
 
-The badge is "awaiting invitee" when `invite_sent_at` is set and `completed_at` is null, and
-"completed <date>" once filled. It appears in three places:
+The badge is one derivation, `invite_status_of` (`sam/queries/account_requests.py`), over an
+open sponsor row no account matches yet:
 
-- the Invitations list rows
-- the Admin → Accounts queue card
-- the digest cell (`_account_cells.html`)
+| Status | When | Badge |
+|---|---|---|
+| `not_sent` | no `invite_sent_at`, no `completed_at`, no `requested_at` and no ticket: the link mail never left and NUSD was never told | "link not sent" |
+| `awaiting` | `invite_sent_at` within `ACCOUNT_INVITE_TTL_DAYS` | "awaiting invitee" |
+| `expired` | `invite_sent_at` older than that, never completed | "link expired" |
+| `completed` | `completed_at` set | "completed <date>" |
+
+It is empty once the link stops mattering (closed, held, fulfilled, or an account already
+holds the email). `not_sent` and `expired` are the two that need the sponsor ("need
+attention"). It appears in four places:
+
+- the Invitations list rows, with an "N need attention" count
+- the Admin → Accounts queue card: an Invitation facet, a glyph, and Send / Resend opening
+  the tab's dialog
+- the lead's or admin's My Accounts project card: a count and a link to the tab
+  (`pending_invitations_by_project`)
+- the digest cell (`_account_cells.html`, through `invite_label`)
+
+Decision (Ben, 2026-12-04, #1007): the status is shown, never mailed. No reminder to the
+invitee or the sponsor, and no task; a stalled row is fixed by Send or Resend.
 
 The request detail shows the new person fields and `EULA <sha7> @ <time>`.
 
