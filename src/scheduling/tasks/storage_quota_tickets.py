@@ -266,9 +266,16 @@ def storage_quota_tickets(ctx) -> TaskResult:
                      else f'SAM target changed from {r.target_tib:g} TiB; it is asked again'
                      if why == 'superseded' else 'this ticket closed; it is asked again')
                      for r, why in rows]
+            # HSG read a partial list as done and closed RC-41142 with 4 items open (2026-12).
+            still = sd.still_open_lines([r for r in plan.keep if r.ticket_key == ticket],
+                                        drift.items)
+            text = 'Storage quota update from SAM:\n' + '\n'.join(lines)
+            if still:
+                text += (f'\n\nStill open on this ticket ({len(still)}):\n'
+                         + '\n'.join(still))
+            # The key names the resolved pairs only, so the open list never re-arms a post.
             pairs = [(r.account_id, r.target_tib) for r, _ in rows]
-            if comment(drift, ticket, matched_key(drift.resource_id, ticket, pairs),
-                       'Storage quota update from SAM:\n' + '\n'.join(lines)):
+            if comment(drift, ticket, matched_key(drift.resource_id, ticket, pairs), text):
                 rd['comments'] += 1
                 done.extend(rows)
             else:

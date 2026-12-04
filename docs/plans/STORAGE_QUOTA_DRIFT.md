@@ -20,11 +20,17 @@ each piece lands.
 - [x] PR E: `sam-admin storage drift` (`--report FILE` reads one report without the status DB)
 - [x] The queue, #998: a digest is filed with Component NUSD like every RC request, then set to
   HSG by one edit (`JIRA_STORAGE_QUOTA_COMPONENTS`); the other three kinds belong to NUSD
+- [x] The update comment, #1006: a partial match also lists what is still open on the ticket
+  (armed soak, 2026-12-02/03: HSG read a matched-only comment as done and closed RC-41142 with
+  4 of 11 items open; they were asked again on RC-41165)
 - [ ] After #998 reaches prod: read the next digest's Jira history for a Component change by
   `rc-sam-bot` (its right to edit Component is inferred from its label edit on RC-41142)
 
 ## Fix later (another branch)
 
+- [ ] 2026-12-04, `day_ticket()` in `src/scheduling/tasks/storage_quota_tickets.py`: one digest
+  per resource per day opens a new ticket while an earlier day's is still open (armed soak:
+  RC-41142, RC-41157 and RC-41165 within three days)
 - [x] (sweep 40, #999) 2026-12-01, `src/webapp/utils/config_inspect.py` and `configuration_card.html`: the Admin
   Configuration card reads the webapp's environment, so the task-filed kinds (`storage_quota`,
   `xras_request`) show the webapp defaults (type 20, `sam-account-request`), and a kind's
