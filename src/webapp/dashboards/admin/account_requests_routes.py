@@ -27,6 +27,7 @@ from sam.manage.account_requests import reconcile_account_requests
 from sam.queries.account_notices import build_queue_summary, build_rejection_message
 from sam.queries.account_requests import (
     GROUP_XRAS_PENDING,
+    INVITE_STATUS_LABELS,
     ORIGIN_LABELS,
     all_requests,
     events_for,
@@ -40,6 +41,8 @@ from sam.queries.account_requests import (
 from sam.schemas.forms import AccountRequestReasonForm
 from webapp.auth.impersonation import acting_username
 from webapp.extensions import db
+from webapp.register.invite_mail import can_send_invite
+from webapp.register.tokens import invite_ttl_days
 from webapp.utils.facets import Facet, FacetSet
 from webapp.utils.form_handler import HtmxFormHandler
 from webapp.utils.htmx import (
@@ -79,6 +82,8 @@ _FACETS = FacetSet(
           hide_zero=True),
     Facet('readiness', order=_READINESS_ORDER, labels=_READINESS_LABELS,
           hide_zero=True),
+    Facet('invite', key='invite_status', order=tuple(INVITE_STATUS_LABELS),
+          labels=INVITE_STATUS_LABELS, hide_zero=True),
     Facet('event', key='event_code', hide_zero=True),
 )
 
@@ -137,6 +142,7 @@ def account_requests():
                             request=pinned or None),
         facets=_FACETS,
         can_open_xras=_can_open_xras_requests(),
+        links_on=bool(current_app.config.get('ACCOUNT_INVITATIONS_ENABLED')),
     )
 
 
@@ -158,7 +164,11 @@ def account_requests_fragment():
     counts = queue_counts(queue, resolutions if show_all
                           else resolve_requests(db.session, queue))
     views = request_views(db.session, rows, resolutions=resolutions,
-                          events=events)
+                          events=events, invite_ttl_days=invite_ttl_days())
+    # The resend dialog lives on the project_invites blueprint, mounted with invitations.
+    links_on = bool(current_app.config.get('ACCOUNT_INVITATIONS_ENABLED'))
+    for v in views:
+        v['can_invite'] = links_on and bool(v['project_code']) and can_send_invite(v['row'])
     scoped_total = len(views)
 
     search = (request.args.get('search') or '').strip()

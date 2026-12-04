@@ -432,7 +432,10 @@ class TestInviteForm:
         committed['emails'].append(email)
         resp = self._post(auth_client, led_project[1], email, send_invite='1')
         assert resp.status_code == 200
-        assert f'Invitation link sent to {email}' in _html(resp)
+        html = ' '.join(_html(resp).split())
+        assert f'Invitation link sent to {email}' in html
+        assert 'They must open the emailed link and accept it' in html
+        assert 'NUSD will be told' not in html
         message, = mailer.messages
         assert message.kind == 'account_invite' and message.recipient.address == email
         assert 'NUSD' not in ' '.join(str(v) for v in message.context.values())
@@ -446,7 +449,8 @@ class TestInviteForm:
                                                          committed, led_project):
         email = _address()
         committed['emails'].append(email)
-        assert self._post(auth_client, led_project[1], email).status_code == 200
+        resp = self._post(auth_client, led_project[1], email)
+        assert resp.status_code == 200 and 'NUSD will be told' in _html(resp)
         assert mailer.messages == []
         assert self._row_for(app, email).invite_sent_at is None
         ticket, = _tickets(mailer)
@@ -464,6 +468,7 @@ class TestInviteForm:
         committed['emails'].append(email)
         resp = self._post(auth_client, led_project[1], email, send_invite='1')
         assert 'No invitation link sent: relay down' in _html(resp)
+        assert 'the invitation link did not go out' in _html(resp)
         assert self._row_for(app, email).invite_sent_at is None
 
     def test_a_known_user_gets_no_link(self, auth_client, mailer, led_project, session):
@@ -506,10 +511,19 @@ class TestResend:
 
     def test_the_tab_offers_resend_and_shows_the_badge(self, auth_client, make_invite,
                                                        led_project):
-        row_id, _ = make_invite()
+        row_id, _ = make_invite(sent=datetime.now().replace(microsecond=0))
         html = _html(auth_client.get(f'/project-invitations/{led_project[1]}/invitations'))
         assert f'/requests/{row_id}/invite-preview' in html
         assert 'awaiting invitee' in html
+
+    def test_a_stalled_link_says_why_and_is_counted(self, auth_client, make_invite,
+                                                    led_project):
+        make_invite()                 # SENT is past the 30-day link life
+        make_invite(sent=None)        # the mail never left, no ticket
+        html = _html(auth_client.get(f'/project-invitations/{led_project[1]}/invitations'))
+        assert 'link expired' in html
+        assert 'link not sent' in html
+        assert 'need attention' in html
 
 
 @pytest.fixture
@@ -913,3 +927,22 @@ class TestOnlyTheAccountTeamMaySkipTheLink:
                          data={'roster': f'Ada Lovelace <{first}>\nAlan Turing <{second}>'})
         assert sorted(m.recipient.address for m in mailer.messages) == sorted([first, second])
         assert _tickets(mailer) == []
+
+
+class TestMyAccountsHint:
+    """A lead's project card points at invitations still waiting on the invitee."""
+
+    def test_the_lead_sees_the_count_and_a_link_to_the_tab(self, auth_client, make_invite,
+                                                          led_project):
+        make_invite(sent=datetime.now().replace(microsecond=0))
+        make_invite(sent=None)
+        html = ' '.join(_html(auth_client.get('/user/accounts')).split())
+        assert f'/admin/project/{led_project[1]}/edit?tab=invitations' in html
+        # The snapshot may hold other stalled rows on this project: count-agnostic.
+        assert 'open invitation' in html and 'attention' in html
+
+    def test_nothing_with_invitations_off(self, auth_client, app, make_invite, monkeypatch):
+        make_invite(sent=None)
+        monkeypatch.setitem(app.config, 'ACCOUNT_INVITATIONS_ENABLED', False)
+        html = _html(auth_client.get('/user/accounts'))
+        assert 'tab=invitations' not in html and 'open invitation' not in html

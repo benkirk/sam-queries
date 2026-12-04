@@ -160,8 +160,8 @@ service. Retiring sets the decommission date rather than deleting the row.
 {# Account requests #}
 {% macro g_invite_link(ttl_days=None) -%}
 The emailed link asks for the person's <strong>phone, country and academic
-status</strong> and records their acceptance of the terms of use; the account
-team is told once they finish.{% if ttl_days %} Valid for {{ ttl_days }} days.{% endif %}
+status</strong> and records their acceptance of the terms of use. The account
+team hears nothing until they finish, so tell them to expect the email.{% if ttl_days %} Valid for {{ ttl_days }} days.{% endif %}
 Nobody is mailed if SAM already knows the address.
 {%- endmacro %}
 

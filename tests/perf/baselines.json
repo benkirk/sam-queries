@@ -55,7 +55,7 @@
     },
     "user_dashboard_route": {
         "queries": 100,
-        "notes": "measured 70 — full GET /user/ including template render (benkirk). Count scales with benkirk's sampled project/allocation count, which varies per obfuscated-snapshot refresh (was measured 45 / baseline 65 before the 2026-07-11 refresh); extra headroom absorbs that variance without masking a real N+1 (which runs into the hundreds+)."
+        "notes": "measured 70 — full GET /user/ including template render (benkirk). Count scales with benkirk's sampled project/allocation count, which varies per obfuscated-snapshot refresh (was measured 45 / baseline 65 before the 2026-07-11 refresh); extra headroom absorbs that variance without masking a real N+1 (which runs into the hundreds+). The invitation hint adds 2 (open sponsor rows on led projects + their tickets), flat in projects."
     },
     "allocations_index_route": {
         "queries": 80,

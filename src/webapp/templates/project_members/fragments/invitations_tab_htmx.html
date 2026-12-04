@@ -1,7 +1,7 @@
 {% from 'dashboards/fragments/collapse.html' import collapse_toggle %}
 {% from 'dashboards/fragments/contract_bits.html' import contract_user_link %}
 {% from 'dashboards/fragments/clipboard.html' import copy_button %}
-{% from 'dashboards/fragments/account_request_bits.html' import invite_badge, invite_details, ticket_details %}
+{% from 'dashboards/fragments/account_request_bits.html' import invite_status_badge, invite_details, ticket_details %}
 {#
   The Invitations tab: people invited onto this project who have NO SAM
   account yet, the events (workshops, classes) they register under, and who
@@ -10,14 +10,18 @@
   Context:
     project     the Project
     events      [{event, total, fulfilled, open, sponsor, enrollees, reg_url}] active first
-    rows        [{row, readiness, event, waiting_days, can_invite}] newest first
+    rows        [{row, readiness, event, waiting_days, invite_status, can_invite}] newest first
     open_count  rows still waiting on an account
+    attention_count  rows whose link never went out or expired unfinished
 
   Every opener targets the shared #invitationModal shell the host page
   includes; the fragments that land in it carry no toggle of their own.
 #}
 <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
     <span class="badge bg-secondary">{{ open_count | fmt_number }} waiting for an account</span>
+    {% if attention_count %}
+    <span class="badge bg-warning text-dark" title="Invitation links that never went out or expired before the person finished; Send or Resend fixes them">{{ attention_count | fmt_number }} need{{ 's' if attention_count == 1 }} attention</span>
+    {% endif %}
     <div class="btn-group btn-group-sm ms-auto">
         <button type="button" class="btn btn-primary"
                 hx-get="{{ url_for('project_invites.htmx_invite_form', projcode=project.projcode) }}"
@@ -42,7 +46,10 @@
     An invitation is for someone with <strong>no NCAR HPC account</strong>. A
     person SAM already knows is added to the project at once; anyone else is
     queued for the team that creates accounts and joins the project the moment
-    the account exists. An <strong>event</strong> groups a cohort under a code
+    the account exists. An invited person must <strong>open the emailed link and
+    accept it</strong> before the account team is told, so let them know to expect
+    it; a stalled row says why, and the <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+    button sends a fresh link. An <strong>event</strong> groups a cohort under a code
     with a deadline; hand the code out, or paste a roster under it.
     To add an <em>existing</em> HPC user to this project, use the
     <a href="{{ url_for('admin_dashboard.edit_project_page', projcode=project.projcode, tab='members') }}">Members</a> tab.
@@ -168,7 +175,7 @@
                 {% else %}
                 <span class="badge bg-body-secondary text-body-secondary border" title="Waiting for the account to be created{% if r.requested_at %}; sent to NUSD {{ r.requested_at | fmt_date }}{% endif %}">waiting</span>
                 {% endif %}
-                {{ invite_badge(r) }}
+                {{ invite_status_badge(v) }}
             </td>
             <td class="cursor-pointer text-nowrap text-muted" title="{{ r.creation_time | fmt_date }}" {{ collapse_toggle(body_id) }}>{{ v.waiting_days }} d</td>
             <td class="text-end text-nowrap">

@@ -183,10 +183,12 @@ HTMX_FRAGMENT_SHELL_DEPS = {
     # and this scan cannot see either, because `{% from %}` is not followed.
     'dashboards/admin/fragments/account_requests_card.html': [
         'auditDetailsModal', 'auditDetailsModalBody'],
-    # queue_actions' Dismiss/Reject openers, called by the Accounts card above
-    # and the XRAS Pending Users card; both host pages ship the audit shell.
+    # queue_actions' Dismiss/Reject (Accounts and XRAS Pending Users cards, both with the
+    # audit shell); invite_action's Send/Resend, Accounts card only, whose page includes
+    # invitation_modals_htmx.html while invitations are on.
     'dashboards/fragments/account_request_bits.html': [
-        'auditDetailsModal', 'auditDetailsModalBody'],
+        'auditDetailsModal', 'auditDetailsModalBody',
+        'invitationFormContainer', 'invitationModal'],
     # The Invitations tab (loaded only into admin/edit_project.html, which
     # includes invitation_modals_htmx.html). Its openers target that shell; the
     # forms that land in it carry no toggle of their own.
