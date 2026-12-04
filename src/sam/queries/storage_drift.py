@@ -15,6 +15,7 @@ import os
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any, Iterable, Optional
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -34,6 +35,8 @@ FACILITIES_ENV = 'SAM_TASKS_STORAGE_FACILITIES'
 #: The ``external_ticket`` entity a resource's digest links to.
 ENTITY_TYPE = 'storage_quota_digest'
 TIB_TOLERANCE = 0.01
+#: SAM's and the lane's wall clock: ``external_ticket.closed_at`` and ``snapshot_date``.
+_TZ = ZoneInfo('America/Denver')
 
 
 def _ticket_action(category: str, shape: Optional[str]) -> str:
@@ -108,6 +111,15 @@ class ReportStatus:
     paths_verified: bool = False
     #: ``missing``, ``stale``, ``filtered`` or ``None`` (usable).
     reason: Optional[str] = 'missing'
+
+    @property
+    def read_at(self) -> Optional[datetime]:
+        """When the quota source was read, naive Mountain; ``None`` if absent or unparseable."""
+        try:
+            at = datetime.fromisoformat(self.snapshot_date)
+        except (TypeError, ValueError):
+            return None
+        return at.astimezone(_TZ).replace(tzinfo=None) if at.tzinfo else at
 
 
 def report_status(body: Optional[dict], today: date) -> ReportStatus:
@@ -338,17 +350,31 @@ class ResourcePlan:
     resolve: list = field(default_factory=list)       # (row, resolution)
     keep: list = field(default_factory=list)          # rows still open
     prior: dict[int, str] = field(default_factory=dict)
+    held: list = field(default_factory=list)          # kept rows whose ticket closed unseen
     #: ``{account_id: open ticket key}``, or ``pending`` for a row mid-filing.
     tickets: dict[int, str] = field(default_factory=dict)
 
 
+def unseen_closes(closed: dict, read_at: Optional[datetime]) -> set:
+    """The closed tickets in ``closed`` (key -> ``closed_at``) whose close ``read_at`` predates.
+
+    HSG fixes and closes between the :05 read and the :30 run: judged on that report the
+    fixes read as undone and are asked again (RC-41165 -> RC-41183, 2026-12-04). No date:
+    nothing is held. The hold needs no cap: a report never refreshed is refused as stale.
+    """
+    if read_at is None:
+        return set()
+    return {k for k, at in closed.items() if at is not None and read_at <= at}
+
+
 def plan_resource(items, open_rows, *, closed_tickets, matched_projcodes,
-                  scope: frozenset, pending=(), prior=None) -> ResourcePlan:
+                  scope: frozenset, pending=(), prior=None, held=frozenset()) -> ResourcePlan:
     """Reconcile filed rows against this run's derivation and pick the new digest.
 
     ``pending`` accounts are mid-filing (a crash between create and stamp): never planned
     again; the write phase links them by handle or drops them for the next run. ``prior``
     is the stored rows' keys (``quota_reports.prior_tickets``); this run's own resolutions win.
+    A row on a ``held`` ticket (:func:`unseen_closes`) stays open until a later report.
     """
     plan = ResourcePlan(prior=dict(prior or {}))
     drifting = {i.account_id: i for i in items
@@ -365,6 +391,10 @@ def plan_resource(items, open_rows, *, closed_tickets, matched_projcodes,
         elif abs((cur.target_tib or 0) - row.target_tib) > TIB_TOLERANCE:
             plan.resolve.append((row, 'superseded'))
             plan.prior[row.account_id] = row.ticket_key
+        elif row.ticket_key in held:
+            plan.keep.append(row)
+            plan.held.append(row)
+            covered.add(row.account_id)
         elif row.ticket_key in closed_tickets:
             plan.resolve.append((row, 'ticket_closed'))
             plan.prior[row.account_id] = row.ticket_key
@@ -392,7 +422,7 @@ class ResourceDrift:
     resource_id: Optional[int] = None
     items: list = field(default_factory=list)
     open_rows: list = field(default_factory=list)
-    closed: set = field(default_factory=set)            # this resource's closed ticket keys
+    closed: dict = field(default_factory=dict)          # closed ticket key -> closed_at
     plan: ResourcePlan = field(default_factory=ResourcePlan)
 
 
@@ -426,13 +456,15 @@ def load_resource(sam_session: Session, status_session: Session, name: str, *,
     drift.open_rows = open_drift_rows(status_session, name)
     if res is not None:
         links = tickets_for(sam_session, ENTITY_TYPE, [res.resource_id])
-        drift.closed = {t.ticket_key for t in links.get(res.resource_id, ()) if not t.is_active}
+        drift.closed = {t.ticket_key: t.closed_at for t in links.get(res.resource_id, ())
+                        if not t.is_active}
     matched = {m['projcode'] for m in (body or {}).get('categories', {}).get('matched', ())}
     drift.plan = plan_resource(drift.items, [r for r in drift.open_rows if r.status == 'filed'],
                                closed_tickets=drift.closed, matched_projcodes=matched,
                                scope=scope, pending={r.account_id for r in drift.open_rows
                                                      if r.status == 'pending'},
-                               prior=prior_tickets(status_session, name))
+                               prior=prior_tickets(status_session, name),
+                               held=unseen_closes(drift.closed, drift.status.read_at))
     return drift
 
 
