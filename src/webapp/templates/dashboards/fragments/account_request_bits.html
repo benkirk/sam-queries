@@ -2,22 +2,13 @@
   Invitation-link bits for an account_request row, shared by the project
   Invitations tab and the Admin -> Accounts queue card. `r` is the ORM row.
 #}
-{% macro invite_badge(r) %}
-{%- if r.invite_state == 'completed' -%}
-<span class="badge bg-success-subtle text-success-emphasis border border-success-subtle"
-      title="The invitee finished the form from their link">completed {{ r.completed_at | fmt_date }}</span>
-{%- elif r.invite_state == 'awaiting' -%}
-<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"
-      title="Invitation link sent {{ r.invite_sent_at | fmt_date }}; the invitee has not finished the form">awaiting invitee</span>
-{%- endif -%}
-{% endmacro %}
-
 {#- Where a sponsor's link stands, from request_views' `invite_status`; each title says
     why the row is not moving and what fixes it. Empty when the link no longer matters. #}
 {% macro invite_status_badge(v) %}
 {%- set r = v.row -%}
 {%- if v.invite_status == 'completed' -%}
-{{ invite_badge(r) }}
+<span class="badge bg-success-subtle text-success-emphasis border border-success-subtle"
+      title="The invitee finished the form from their link">completed {{ r.completed_at | fmt_date }}</span>
 {%- elif v.invite_status == 'awaiting' -%}
 <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle"
       title="Link sent {{ r.invite_sent_at | fmt_date }}, works until {{ v.invite_expires_at | fmt_date }}. The account team is told once the person opens it and finishes the form; ask them to look for &quot;You are invited to request an NCAR HPC account&quot; (and their spam folder).">awaiting invitee</span>
