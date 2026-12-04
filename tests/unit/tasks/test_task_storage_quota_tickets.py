@@ -482,6 +482,7 @@ class TestTheTask:
         assert result.partial_failures == 0
         rows = {r.account_id: (r.status, r.resolution) for r in _rows(status_session)}
         assert rows[a.account_id] == ('resolved', 'matched')
+        assert rows[b.account_id] == ('resolved', 'ticket_closed'), 'asked again, never still open'
         assert len(provider.comments) == noted, 'nothing is posted on a closed ticket'
 
     @pytest.mark.parametrize('kind', ['missing', 'stale', 'filtered'])
