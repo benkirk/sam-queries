@@ -141,7 +141,9 @@ storage drift` read through one loader, `storage_drift.load_resource` (report ga
 rows, plan); the pure pieces live there because importing a task module registers it. The derivation is
 facility-blind; `SAM_TASKS_STORAGE_FACILITIES` limits only what is filed. Item rows
 (`quota_drift_item`, status DB) are written `pending` with the digest's handle before the
-filing and stamped with the key after; a crash in between is recovered by `find(handle)`.
+filing and stamped with the key after; a crash in between is recovered by `find(handle)`. A closed ticket's rows hold (kept, nothing
+posted) until a report whose `snapshot_date` is after its `closed_at`, both naive Mountain
+(`unseen_closes`): HSG closing between the :05 read and the :30 run re-filed 5 fixed items (2026-12-04).
 Keys `storage_quota:<resource_id>:{<YYYYMMDD>:open,<ticket>:added:<tag>,<ticket>:matched:<tag>,<ticket>:complete:<items held>}`,
 `<tag>` the first 16 hex of the sha1 of the sorted `account@target` pairs (dedup_key is 128 characters).
 ⚠️ **The CronJob's second ticket writer**: prod's `tasks.env` already arms Jira writes, so

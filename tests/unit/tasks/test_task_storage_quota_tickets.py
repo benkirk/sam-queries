@@ -23,6 +23,7 @@ from _paths import REPO_ROOT
 NAME = 'storage_quota_tickets'
 NOW = datetime.now().replace(microsecond=0)
 OCC = NOW + timedelta(hours=7)          # naive UTC, about the same Mountain wall time
+SEEN = NOW + timedelta(minutes=1)       # a report read after a ticket closed at NOW
 
 
 def _alloc(session, resource, *, amount, changed, start=None, project=None, comment=None):
@@ -323,10 +324,10 @@ class TestTheTask:
         from sam import ExternalTicket
         link = session.query(ExternalTicket).filter_by(
             entity_type=sd.ENTITY_TYPE, entity_id=resource.resource_id).one()
-        link.closed_at = datetime.now()
+        link.closed_at = NOW
         session.flush()
         b = _alloc(session, resource, amount=4, changed=NOW - timedelta(days=1))
-        _store(status_session, _report(resource, missing=[a, b]))
+        _store(status_session, _report(resource, missing=[a, b], day=SEEN))
 
         result = TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=1)))
         rd = result.detail['resources'][resource.resource_name]
@@ -346,7 +347,7 @@ class TestTheTask:
             entity_type=sd.ENTITY_TYPE, entity_id=resource.resource_id).one().closed_at = NOW
         session.flush()
         b = _alloc(session, resource, amount=4, changed=NOW - timedelta(days=1))
-        _store(status_session, _report(resource, missing=[a, b]))
+        _store(status_session, _report(resource, missing=[a, b], day=SEEN))
         TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=1)))
 
         tomorrow = NOW + timedelta(days=1)
@@ -477,13 +478,56 @@ class TestTheTask:
         def refuse(*a, **kw):
             raise RuntimeError('ticket is closed')
         monkeypatch.setattr(provider, 'comment', refuse)
-        _store(status_session, _report(resource, matched=[a], missing=[b]))
+        _store(status_session, _report(resource, matched=[a], missing=[b], day=SEEN))
         result = TASKS[NAME].fn(ctx(when=OCC + timedelta(hours=1)))
         assert result.partial_failures == 0
         rows = {r.account_id: (r.status, r.resolution) for r in _rows(status_session)}
         assert rows[a.account_id] == ('resolved', 'matched')
         assert rows[b.account_id] == ('resolved', 'ticket_closed'), 'asked again, never still open'
         assert len(provider.comments) == noted, 'nothing is posted on a closed ticket'
+
+    def _closed_after_the_read(self, session, status_session, resource, ctx):
+        """RC-41165: filed one day; the next, read at :05, closed at :21, run at :30."""
+        from sam import ExternalTicket
+        fixed = _alloc(session, resource, amount=10, changed=NOW - timedelta(days=3))
+        left = _alloc(session, resource, amount=7, changed=NOW - timedelta(days=3))
+        _store(status_session, _report(resource, missing=[fixed, left]))
+        TASKS[NAME].fn(ctx())
+        read = NOW + timedelta(days=1)
+        _store(status_session, _report(resource, missing=[fixed, left], day=read), day=read)
+        session.query(ExternalTicket).filter_by(
+            entity_type=sd.ENTITY_TYPE, entity_id=resource.resource_id,
+        ).one().closed_at = read + timedelta(minutes=16)
+        session.flush()
+        return fixed, left, read
+
+    def test_a_close_after_the_report_was_read_holds_its_rows(
+            self, session, status_session, resource, ctx, provider):
+        self._closed_after_the_read(session, status_session, resource, ctx)
+        noted = len(provider.comments)
+        result = TASKS[NAME].fn(ctx(when=OCC + timedelta(days=1, minutes=25)))
+        rd = result.detail['resources'][resource.resource_name]
+        assert (rd['file'], rd['resolve'], len(rd['held'])) == (0, [], 2)
+        assert {(r.status, r.ticket_key) for r in _rows(status_session)} == {('filed', 'FAKE-1')}
+        assert len(provider.created) == 1 and len(provider.comments) == noted
+
+    def test_the_first_report_read_after_the_close_settles_the_rows(
+            self, session, status_session, resource, ctx, provider):
+        fixed, left, read = self._closed_after_the_read(session, status_session, resource, ctx)
+        TASKS[NAME].fn(ctx(when=OCC + timedelta(days=1, minutes=25)))
+        fresh = read + timedelta(hours=1)
+        _store(status_session, _report(resource, matched=[fixed], missing=[left], day=fresh),
+               day=fresh)
+        result = TASKS[NAME].fn(ctx(when=OCC + timedelta(days=1, hours=1, minutes=25)))
+        assert result.detail['resources'][resource.resource_name]['held'] == []
+        rows = {(r.account_id, r.ticket_key): (r.status, r.resolution)
+                for r in _rows(status_session)}
+        assert rows == {(fixed.account_id, 'FAKE-1'): ('resolved', 'matched'),
+                        (left.account_id, 'FAKE-1'): ('resolved', 'ticket_closed'),
+                        (left.account_id, 'FAKE-2'): ('filed', None)}
+        [_, refiled] = provider.created
+        assert 'asked before on FAKE-1' in refiled.body
+        assert fixed.account.project.projcode not in refiled.body
 
     @pytest.mark.parametrize('kind', ['missing', 'stale', 'filtered'])
     def test_in_shadow_a_missing_stale_or_filtered_report_is_detail_only(

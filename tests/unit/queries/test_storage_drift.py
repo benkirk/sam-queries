@@ -64,6 +64,13 @@ class TestTheReportStatus:
         assert status.reason == 'filtered'
         assert status.filtered == {'facilities': [], 'projects': ['UABC0001']}
 
+    @pytest.mark.parametrize('snap,want', [
+        ('2026-12-04T11:05:10', datetime(2026, 12, 4, 11, 5, 10)),
+        ('2026-12-04T18:05:10+00:00', datetime(2026, 12, 4, 11, 5, 10)),   # an instant, as MST
+        (None, None), ('Fri Dec  4 11:05:10 MST 2026', None)])
+    def test_read_at_is_naive_mountain_or_none(self, snap, want):
+        assert sd.ReportStatus(snapshot_date=snap).read_at == want
+
     def test_stale_wins_over_filtered(self):
         status = sd.report_status({'snapshot_date': '2026-11-01T05:05:00',
                                    'facilities': ['UNIV']}, TODAY)
@@ -118,6 +125,32 @@ class TestThePlan:
         plan = sd.plan_resource(items, rows, closed_tickets={'RC-3', 'RC-4'},
                                 matched_projcodes=set(), scope=frozenset(), pending={5})
         assert plan.tickets == {1: 'RC-1', 5: 'pending'}
+
+
+    def test_a_closed_ticket_the_report_predates_holds_its_rows(self):
+        """RC-41165: closed at 11:21, judged at 11:30 on the 11:05 read, re-filed as RC-41183."""
+        rows = [_row(1, 5.0, ticket='RC-9'), _row(2, 5.0, ticket='RC-9', projcode='UFIXED')]
+        plan = sd.plan_resource([_item(1, 5.0)], rows, closed_tickets={'RC-9'},
+                                matched_projcodes={'UFIXED'}, scope=frozenset(),
+                                held={'RC-9'})
+        assert [r.account_id for r in plan.keep] == [1] and plan.held == plan.keep
+        assert (plan.file, plan.prior, plan.tickets) == ([], {}, {})
+        assert [(r.account_id, why) for r, why in plan.resolve] == [(2, 'matched')]
+
+
+CLOSE = datetime(2026, 12, 4, 11, 30)
+
+
+class TestUnseenCloses:
+
+    @pytest.mark.parametrize('read_at,held', [
+        (datetime(2026, 12, 4, 11, 5), {'RC-1'}),
+        (CLOSE, {'RC-1'}),                       # a tie is not proof the read saw the close
+        (datetime(2026, 12, 4, 12, 5), set()),
+        (None, set()),                           # no date: today's behavior, never a hold
+    ])
+    def test_a_close_is_held_until_a_read_after_it(self, read_at, held):
+        assert sd.unseen_closes({'RC-1': CLOSE, 'RC-2': None}, read_at) == held
 
 
 class TestStillOpenLines:
@@ -215,11 +248,11 @@ class TestTheLoader:
         _filed(status_session, resource, on_closed, 'RC-2')
         _filed(status_session, resource, mid, 'SAM-SQ-1-20261201', status='pending')
         make_external_ticket(session, entity_type=sd.ENTITY_TYPE, entity_id=resource.resource_id,
-                             ticket_key='RC-2', closed=NOW)
+                             ticket_key='RC-2', closed=True, when=NOW - timedelta(hours=1))
         drift = sd.load_resource(session, status_session, resource.resource_name, now=NOW)
         assert drift.status.reason is None and drift.report is not None
         assert {i.state for i in drift.items} == {'ticket'}
-        assert drift.closed == {'RC-2'}
+        assert drift.closed == {'RC-2': NOW - timedelta(hours=1)} and drift.plan.held == []
         assert [(r.account_id, why) for r, why in drift.plan.resolve] == [
             (on_closed.account_id, 'ticket_closed')]
         assert drift.plan.tickets == {on_open.account_id: 'RC-1', mid.account_id: 'pending'}
