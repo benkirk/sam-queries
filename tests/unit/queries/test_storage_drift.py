@@ -12,10 +12,10 @@ from sam.queries import storage_drift as sd
 
 
 def _item(account_id, target, state='ticket', facility='UNIV', category='quota_mismatch',
-          shape='single'):
+          shape='single', quota_tib=None):
     return sd.DriftItem(resource='R', category=category, projcode=f'P{account_id}',
                         state=state, facility=facility, account_id=account_id,
-                        target_tib=target, shape=shape)
+                        target_tib=target, shape=shape, quota_tib=quota_tib)
 
 
 class TestTheAction:
@@ -70,9 +70,11 @@ class TestTheReportStatus:
         assert status.reason == 'stale' and status.filtered is not None
 
 
-def _row(account_id, target, ticket='RC-1', projcode='UX0001'):
+def _row(account_id, target, ticket='RC-1', projcode='UX0001', category='quota_mismatch',
+         shape='single', quota_tib=None):
     return SimpleNamespace(account_id=account_id, target_tib=target, ticket_key=ticket,
-                           projcode=projcode)
+                           projcode=projcode, category=category, shape=shape,
+                           quota_tib=quota_tib)
 
 
 class TestThePlan:
@@ -116,6 +118,23 @@ class TestThePlan:
         plan = sd.plan_resource(items, rows, closed_tickets={'RC-3', 'RC-4'},
                                 matched_projcodes=set(), scope=frozenset(), pending={5})
         assert plan.tickets == {1: 'RC-1', 5: 'pending'}
+
+
+class TestStillOpenLines:
+
+    def test_a_row_reads_at_this_reports_category_and_quota(self):
+        """Filed as a create, since created too small and aged into review: an adjust now."""
+        row = _row(1, 3.0, category='allocation_without_quota', quota_tib=0.0)
+        now = _item(1, 3.0, state='review', quota_tib=1.0)
+        assert sd.still_open_lines([row], [now]) == ['- UX0001: set 3 TiB (now 1)']
+
+    def test_a_hidden_fileset_on_the_same_account_never_supplies_the_quota(self):
+        """A restore item carries its covering allocation's account and one fileset's limit."""
+        split = _item(1, 100.0, shape='subtree', quota_tib=80.0)
+        hidden = _item(1, 100.0, state='hidden_active', category='hidden_while_active',
+                       quota_tib=20.0)
+        assert sd.still_open_lines([_row(1, 100.0, shape='subtree')], [split, hidden]) == [
+            '- UX0001: set 100 TiB total (now 80)']
 
 
 class TestTheLever:

@@ -36,6 +36,13 @@ ENTITY_TYPE = 'storage_quota_digest'
 TIB_TOLERANCE = 0.01
 
 
+def _ticket_action(category: str, shape: Optional[str]) -> str:
+    """The digest section a ticketed category and shape fall under."""
+    if category == 'allocation_without_quota':
+        return 'create'
+    return 'split' if shape == 'subtree' else 'adjust'
+
+
 @dataclass
 class DriftItem:
     resource: str
@@ -75,9 +82,7 @@ class DriftItem:
             return 'expire' if self.hidden is False else None
         if self.state != 'ticket':
             return None
-        if self.category == 'allocation_without_quota':
-            return 'create'
-        return 'split' if self.shape == 'subtree' else 'adjust'
+        return _ticket_action(self.category, self.shape)
 
     @property
     def key(self) -> tuple:
@@ -446,16 +451,15 @@ _TICKETED_ACTIONS = ('create', 'adjust', 'split')
 def still_open_lines(rows, items) -> list[str]:
     """One line per filed row in the digest's words, at this report's quota when it has one."""
     from sam import fmt
-    current = {i.account_id: i for i in items}
+    # Ticket items only, as plan_resource: a hidden fileset's item shares its covering
+    # allocation's account and would supply one fileset's limit as the quota.
+    current = {i.account_id: i for i in items if i.category in TICKETED}
     lines = []
     for row in sorted(rows, key=lambda r: r.projcode):
-        cur = current.get(row.account_id)
-        action = cur.action if cur is not None else None
-        if action not in _TICKETED_ACTIONS:
-            action = ('create' if row.category == 'allocation_without_quota'
-                      else 'split' if row.shape == 'subtree' else 'adjust')
+        src = current.get(row.account_id, row)
+        action = _ticket_action(src.category, src.shape)
         target = fmt.amount(row.target_tib)
-        now = fmt.amount(cur.quota_tib if cur is not None else row.quota_tib)
+        now = fmt.amount(src.quota_tib)
         lines.append(f'- {row.projcode}: ' + (
             f'create {target} TiB' if action == 'create'
             else f'set {target} TiB total (now {now})' if action == 'split'
