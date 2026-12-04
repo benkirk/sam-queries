@@ -136,6 +136,14 @@ class TestStillOpenLines:
         assert sd.still_open_lines([_row(1, 100.0, shape='subtree')], [split, hidden]) == [
             '- UX0001: set 100 TiB total (now 80)']
 
+    def test_a_row_sam_changed_since_the_report_is_listed_without_its_old_target(self):
+        """Raised 15 -> 20 after the lane's read: asking for 15 again costs HSG a second pass."""
+        rows = [_row(1, 15.0, quota_tib=5.0), _row(2, 8.0, projcode='UX0002')]
+        items = [_item(1, 20.0, state='changed', quota_tib=5.0), _item(2, 8.0, quota_tib=4.0)]
+        assert sd.still_open_lines(rows, items) == [
+            '- UX0001: changed in SAM since this quota report; an update follows',
+            '- UX0002: set 8 TiB (now 4)']
+
 
 class TestTheLever:
 

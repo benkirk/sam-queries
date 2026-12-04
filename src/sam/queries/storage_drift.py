@@ -456,7 +456,14 @@ def still_open_lines(rows, items) -> list[str]:
     current = {i.account_id: i for i in items if i.category in TICKETED}
     lines = []
     for row in sorted(rows, key=lambda r: r.projcode):
-        src = current.get(row.account_id, row)
+        cur = current.get(row.account_id)
+        src = cur if cur is not None else row
+        if cur is not None and cur.state == 'changed':
+            # SAM moved since the report, so the filed target may be wrong; the row stays
+            # listed, or the comment reads as done. The next report supersedes or clears it.
+            lines.append(f'- {row.projcode}: changed in SAM since this quota report; '
+                         'an update follows')
+            continue
         action = _ticket_action(src.category, src.shape)
         target = fmt.amount(row.target_tib)
         now = fmt.amount(src.quota_tib)
