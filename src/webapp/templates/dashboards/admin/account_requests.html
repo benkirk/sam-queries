@@ -56,6 +56,8 @@
 </div>
 
 {% include 'dashboards/allocations/partials/audit_details_modal.html' %}
+{# Send/Resend link on a sponsor row; the dialog is the Invitations tab's. #}
+{% if links_on %}{% include 'project_members/fragments/invitation_modals_htmx.html' %}{% endif %}
 {# The XRAS request dialog, for a row whose project does not exist yet. #}
 {% if can_open_xras %}
 {{ modal_scaffold('xrasModal', 'XRAS', 'plug', 'xrasModalBody', size='lg',

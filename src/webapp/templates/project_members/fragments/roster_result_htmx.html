@@ -32,6 +32,11 @@
         </dd>
         {% endif %}
     </dl>
+    {% if invites and invites.delivered %}
+    <p class="small text-muted mb-0">Each person must open their emailed link and accept it; the
+    account team is told only then, one person at a time. Let them know to expect it, and check
+    the project's Invitations tab for anyone stalled.</p>
+    {% endif %}
 </div>
 <div class="modal-footer">
     <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>

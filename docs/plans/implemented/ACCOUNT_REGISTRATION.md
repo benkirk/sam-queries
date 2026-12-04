@@ -344,9 +344,10 @@ shows *By invitation* where the register button would be (`listed` still decides
 whether it appears at all). Personal links ignore the flag: the roster is the way
 in. The event form's box posts an `invite_only_present` sentinel, like `listed`.
 
-**Queue surfaces.** The *awaiting invitee* / *completed &lt;date&gt;* badge is on
-the Invitations list, the Accounts queue card and the digest rows; the request
-detail shows the invite stamps and `EULA <sha7> @ <time>`.
+**Queue surfaces.** The invitation badge (*link not sent* / *awaiting invitee* /
+*link expired* / *completed &lt;date&gt;*, `ACCOUNT_INVITE_LINKS.md` § Queue surfaces)
+is on the Invitations list, the Accounts queue card, the lead's My Accounts card and
+the digest rows; the request detail shows the invite stamps and `EULA <sha7> @ <time>`.
 
 ## 4. The XRAS phase-3 link
 

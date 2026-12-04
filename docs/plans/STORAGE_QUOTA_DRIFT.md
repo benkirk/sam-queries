@@ -20,11 +20,22 @@ each piece lands.
 - [x] PR E: `sam-admin storage drift` (`--report FILE` reads one report without the status DB)
 - [x] The queue, #998: a digest is filed with Component NUSD like every RC request, then set to
   HSG by one edit (`JIRA_STORAGE_QUOTA_COMPONENTS`); the other three kinds belong to NUSD
+- [x] The update comment, #1006: a partial match also lists what is still open on the ticket
+  (armed soak, 2026-12-02/03: HSG read a matched-only comment as done and closed RC-41142 with
+  4 of 11 items open; they were asked again on RC-41165)
+- [ ] The close timing rule: a closed ticket's rows hold, posting nothing, until a report read
+  after its `closed_at` (`unseen_closes` in `src/sam/queries/storage_drift.py`); then a match
+  resolves `matched` and a difference `ticket_closed`, asked again. RC-41165 closed 11:21 on
+  2026-12-04, judged at 11:30 on the 11:05 read, so its 5 fixed items were re-filed as RC-41183.
+  After it ships: the watcher confirms the next close between :05 and :30 files nothing
 - [ ] After #998 reaches prod: read the next digest's Jira history for a Component change by
   `rc-sam-bot` (its right to edit Component is inferred from its label edit on RC-41142)
 
 ## Fix later (another branch)
 
+- [ ] 2026-12-04, `day_ticket()` in `src/scheduling/tasks/storage_quota_tickets.py`: one digest
+  per resource per day opens a new ticket while an earlier day's is still open (armed soak:
+  RC-41142, RC-41157 and RC-41165 within three days)
 - [x] (sweep 40, #999) 2026-12-01, `src/webapp/utils/config_inspect.py` and `configuration_card.html`: the Admin
   Configuration card reads the webapp's environment, so the task-filed kinds (`storage_quota`,
   `xras_request`) show the webapp defaults (type 20, `sam-account-request`), and a kind's
@@ -220,7 +231,7 @@ Steps 1 and 2 land before PR D so the first digest is not padded with SAM-side g
   5. Later runs: one internal comment per ticket listing items that now match, and
      "all items complete, may close" when none remain (ledger-keyed, as the XRAS task's
      `comment()` closure). HSG closes. An item whose ticket closed unresolved rejoins the
-     next digest, naming the old key. A quiet run files nothing.
+     next digest, naming the old key, judged on the first report read after the close. A quiet run files nothing.
 - Guards before any write: `STORAGE_QUOTA_TICKETS_ENABLED` off or `--dry-run` = shadow
   (reports what it would file, writes nothing); armed without
   `JIRA_STORAGE_QUOTA_REQUEST_TYPE_ID` raises (the fallback is "Add a user"); more than

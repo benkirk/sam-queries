@@ -47,7 +47,10 @@ from sam.queries.charges import (
 )
 from sam.queries.lookups import find_project_by_code, get_user_group_access, get_group_members
 from sam.queries.shells import get_allowable_shell_names, get_user_current_shell
-from sam.queries.account_requests import events_for_user, user_has_enrollments
+from sam.queries.account_requests import (
+    events_for_user, pending_invitations_by_project, user_has_enrollments,
+)
+from webapp.register.tokens import invite_ttl_days
 from sam.accounting.accounts import Account
 from sam.accounting.allocations import Allocation
 from sam.core.users import User
@@ -140,10 +143,20 @@ def accounts():
     return render_template(
         'dashboards/user/accounts.html',
         dashboard_data=dashboard_data,
+        pending_invites=_pending_invites(ctx['user'], dashboard_data['projects']),
         usage_warning_threshold=USAGE_WARNING_THRESHOLD,
         usage_critical_threshold=USAGE_CRITICAL_THRESHOLD,
         **ctx,
     )
+
+
+def _pending_invites(user, projects):
+    """``{project_id: {waiting, attention}}`` for the projects this user leads or administers."""
+    if not current_app.config.get('ACCOUNT_INVITATIONS_ENABLED'):
+        return {}
+    ids = [d['project'].project_id for d in projects
+           if user.user_id in (d['project'].project_lead_user_id, d['project'].project_admin_user_id)]
+    return pending_invitations_by_project(db.session, ids, ttl_days=invite_ttl_days())
 
 
 @bp.route('/info')

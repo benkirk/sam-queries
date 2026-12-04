@@ -7,7 +7,7 @@ and the sample contexts the template editor previews against are pinned to
 the real builders' key sets.
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -34,6 +34,7 @@ from sam.queries.account_notices import (
     invite_label,
     queue_summary_context,
 )
+from sam.queries.account_requests import request_views
 
 
 OCC = datetime(2026, 9, 14, 8, 0)
@@ -92,15 +93,24 @@ class TestQueueSummary:
         assert message.requested_by == 'task:account_queue_digest'
 
     def test_rows_carry_the_invitation_status(self, session):
-        awaiting = make_account_request(session).mark_invite_sent(datetime(2026, 9, 20, 10))
-        done = make_account_request(session).mark_invite_sent(datetime(2026, 9, 20, 10))
+        """The digest says what the queue card says, from the one `invite_status`."""
+        sponsor, now = make_user(session), datetime.now()
+
+        def invited(sent=None):
+            row = make_account_request(session, purpose='enrollment', sponsor=sponsor)
+            return row.mark_invite_sent(sent) if sent else row
+        awaiting = invited(now - timedelta(days=2))
+        expired = invited(now - timedelta(days=45))
+        unsent = invited()
+        done = invited(now - timedelta(days=45))
         done.completed_at = datetime(2026, 9, 21, 11)
         plain = make_account_request(session)
-        assert [invite_label(r) for r in (awaiting, done, plain)] == [
-            'awaiting invitee', 'completed 2026-09-21', '']
-        context = queue_summary_context(session, [awaiting, done, plain], occurrence=OCC)
-        assert [r['invite'] for r in context['rows']] == [
-            'awaiting invitee', 'completed 2026-09-21', '']
+        rows = [awaiting, expired, unsent, done, plain]
+        want = ['awaiting invitee', 'link expired', 'link not sent', 'completed 2026-09-21', '']
+        views = request_views(session, rows, resolutions={}, events={})
+        assert [invite_label(v) for v in views] == want
+        context = queue_summary_context(session, rows, occurrence=OCC)
+        assert sorted(r['invite'] for r in context['rows']) == sorted(want)
 
     def test_an_empty_queue_still_builds(self, session):
         context = queue_summary_context(session, [], occurrence=OCC)
@@ -352,6 +362,28 @@ class TestTicketMessage:
         assert message.dedup_key == f'account_ticket:{row.account_request_id}'
         assert message.entity == ('account_request', row.account_request_id)
         assert message.requested_by == 'benkirk'
+
+    def _body(self, session, row):
+        from sam.notify.render import TemplateRenderer
+        message = build_ticket_message(row, view=self._view(session, row),
+                                       recipient='help@example.invalid', requested_by='op')
+        body = TemplateRenderer().env.get_template('account_ticket.txt').render(
+            **message.context)
+        return message, ' '.join(body.split())
+
+    def test_an_enrollment_says_the_membership_waits_on_a_matching_email(self, session):
+        row = make_account_request(session, purpose='enrollment')
+        message, body = self._body(session, row)
+        assert message.context['auto_enroll'] is True
+        assert 'Create the account only' in body
+        assert 'ONLY IF the new account carries this email' in body
+        assert row.email in body.split('primary or a secondary address:')[1]
+        assert 'NOT added' in body
+
+    def test_a_standalone_request_has_no_membership_line(self, session):
+        message, body = self._body(session, make_account_request(session))
+        assert message.context['auto_enroll'] is False
+        assert 'Create the account only' not in body
 
     def test_a_self_registration_without_an_agreement(self, session):
         row = make_account_request(session, by='self', verified_by='self')

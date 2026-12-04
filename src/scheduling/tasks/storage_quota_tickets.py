@@ -3,10 +3,10 @@
 Hourly at :30, 08:30-17:30 weekdays Mountain. From the latest report of each trusted lane
 source it files one digest a day of the ``ticket`` items (amount changed within 90 days) not
 on an open ticket, within ``SAM_TASKS_STORAGE_FACILITIES``, a later run that day commenting
-new ones onto it; comments as filed items come to match and
-once a ticket may close; and resolves an item whose target changed or whose ticket closed,
-so it rejoins the next digest. ``STORAGE_QUOTA_TICKETS_ENABLED`` off, or ``--dry-run``:
-report only. Armed, a missing, filtered or over-three-day-old report fails that resource. Item rows
+new ones onto it; comments as filed items come to match and once a ticket may close; and
+resolves an item whose target changed, or whose ticket closed before the report's read, so it
+rejoins the next digest. ``STORAGE_QUOTA_TICKETS_ENABLED`` off, or ``--dry-run``: report only.
+Armed, a missing, filtered or over-three-day-old report fails that resource. Item rows
 (``quota_drift_item``) commit on their own session. Plan: docs/plans/STORAGE_QUOTA_DRIFT.md.
 """
 
@@ -167,6 +167,7 @@ def storage_quota_tickets(ctx) -> TaskResult:
             'kept': len(plan.keep), 'pending': len(pending),
             'resolve': [{'projcode': r.projcode, 'ticket': r.ticket_key, 'resolution': why}
                         for r, why in plan.resolve],
+            'held': [{'projcode': r.projcode, 'ticket': r.ticket_key} for r in plan.held],
             'items': [{'projcode': i.projcode, 'facility': i.facility, 'shape': i.shape,
                        'sam_tib': i.target_tib, 'quota_tib': i.quota_tib,
                        'changed': i.held_since.isoformat() if i.held_since else None,
@@ -266,9 +267,16 @@ def storage_quota_tickets(ctx) -> TaskResult:
                      else f'SAM target changed from {r.target_tib:g} TiB; it is asked again'
                      if why == 'superseded' else 'this ticket closed; it is asked again')
                      for r, why in rows]
+            # HSG read a partial list as done and closed RC-41142 with 4 items open (2026-12).
+            still = sd.still_open_lines([r for r in plan.keep if r.ticket_key == ticket],
+                                        drift.items)
+            text = 'Storage quota update from SAM:\n' + '\n'.join(lines)
+            if still:
+                text += (f'\n\nStill open on this ticket ({len(still)}):\n'
+                         + '\n'.join(still))
+            # The key names the resolved pairs only, so the open list never re-arms a post.
             pairs = [(r.account_id, r.target_tib) for r, _ in rows]
-            if comment(drift, ticket, matched_key(drift.resource_id, ticket, pairs),
-                       'Storage quota update from SAM:\n' + '\n'.join(lines)):
+            if comment(drift, ticket, matched_key(drift.resource_id, ticket, pairs), text):
                 rd['comments'] += 1
                 done.extend(rows)
             else:

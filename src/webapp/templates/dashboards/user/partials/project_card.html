@@ -238,6 +238,8 @@
     {% set project = project_data.project %}
     {% set resources = project_data.resources %}
     {% set card_id = 'project-' ~ loop_index %}
+    {# {waiting, attention} open invitations; only My Accounts passes pending_invites. #}
+    {% set invites = (pending_invites | default({})).get(project.project_id) %}
 
     {# Check if user can edit allocations (requires EDIT_ALLOCATIONS permission) #}
     {% set user_can_edit_allocations = has_permission(Permission.EDIT_ALLOCATIONS) if has_permission is defined and Permission is defined else false %}
@@ -301,6 +303,14 @@
                                 </span>
                             {% endif %}
                         {% endfor %}
+                        {# A span, not a link: the header is a collapse trigger. #}
+                        {% if invites %}
+                        <span class="badge {{ 'bg-warning text-dark' if invites.attention else 'bg-body-tertiary text-body-emphasis' }} ms-2"
+                              title="{{ (invites.waiting + invites.attention) | fmt_plural('open invitation', 'open invitations') }}{% if invites.attention %}, {{ invites.attention }} never sent or expired{% endif %}; the account team is told once each person accepts their emailed link. See Manage Project → Invitations.">
+                            <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
+                            {{ invites.waiting + invites.attention }}
+                        </span>
+                        {% endif %}
                     </h5>
                 </div>
                 <div class="d-flex align-items-center gap-1">
@@ -381,6 +391,16 @@
                    class="btn btn-sm btn-primary">
                     <i class="fa-solid fa-pen-to-square"></i> Manage Project
                 </a>
+                {% if invites %}
+                {% set n = invites.waiting + invites.attention %}
+                <a href="{{ url_for('admin_dashboard.edit_project_page', projcode=project.projcode, tab='invitations') }}"
+                   class="btn btn-sm {{ 'btn-outline-warning' if invites.attention else 'btn-link' }}"
+                   title="People you invited who have not yet accepted their emailed link; the account team is told only once they do.">
+                    <i class="fa-solid fa-paper-plane"></i>
+                    {% if invites.attention %}{{ n | fmt_plural('open invitation', 'open invitations') }} · {{ invites.attention }} need{{ 's' if invites.attention == 1 }} attention
+                    {% else %}{{ n | fmt_plural('invitation', 'invitations') }} awaiting response{% endif %}
+                </a>
+                {% endif %}
                 {% endif %}
                 {% if not admin_origin and ((project.lead and project.lead.user_id == user.user_id)
                                             or (project.admin and project.admin.user_id == user.user_id)) %}

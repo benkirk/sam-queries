@@ -13,7 +13,7 @@ MANAGE_ACCOUNT_REQUESTS (MANAGE_EVENTS for an event's own lifecycle). Design: do
 import logging
 from datetime import datetime
 
-from flask import Blueprint, current_app, render_template, request, url_for
+from flask import Blueprint, render_template, request, url_for
 from flask_login import current_user, login_required
 from marshmallow import ValidationError
 
@@ -29,7 +29,7 @@ from sam.manage.account_requests import (
     invite_user,
 )
 from sam.queries.account_requests import (
-    enrollees_for_event, event_sponsors, events_for, request_views,
+    INVITE_ATTENTION, enrollees_for_event, event_sponsors, events_for, request_views,
     resolve_requests,
 )
 from sam.schemas.forms import InviteUserForm
@@ -43,6 +43,7 @@ from webapp.dashboards.event_lifecycle import (
     can_skip_link, date_floor, roster_preview, sponsor_context, switch_event,
 )
 from webapp.extensions import db
+from webapp.register import tokens
 from webapp.register.handoff_mail import send_ticket
 from webapp.register.invite_mail import (
     DELIVERED, can_send_invite, invite_messages, placeholder_link, preview_invite_rows,
@@ -102,7 +103,7 @@ def _default_event_code(events):
 
 
 def _ttl_days():
-    return int(current_app.config.get('ACCOUNT_INVITE_TTL_DAYS', 30))
+    return tokens.invite_ttl_days()
 
 
 def _event_for(project, code):
@@ -142,10 +143,12 @@ def invitations_fragment(project):
                                       event_code=event.event_code),
         })
     views = request_views(db.session, rows, resolutions=resolutions,
-                          events=events_for(db.session, rows))
+                          events=events_for(db.session, rows), invite_ttl_days=_ttl_days())
     for v in views:
         v['can_invite'] = can_send_invite(v['row'])
     return render_template(_TAB, project=project, events=event_rows, rows=views,
+                           attention_count=sum(1 for v in views
+                                               if v['invite_status'] in INVITE_ATTENTION),
                            can_view_users=has_permission_any_facility(
                                current_user, Permission.VIEW_USERS),
                            open_count=sum(1 for r in rows
@@ -201,6 +204,14 @@ class _InviteUserHandler(HtmxFormHandler):
             message = f'{obj.display_name} already had an account and is now a member.'
         elif outcome == OUTCOME_DUPLICATE:
             message = f'{obj.email} is already waiting on this project; nothing added.'
+        elif self.invite is not None and self.invite.status in DELIVERED:
+            message = (f'Invitation sent to {obj.display_name}. They must open the emailed '
+                       'link and accept it; the account team is told only then. Let them '
+                       'know to expect it. Status: Manage Project → Invitations.')
+        elif self.invite is not None:
+            message = (f'Queued {obj.display_name}, but the invitation link did not go out; '
+                       'nothing reaches the account team until it does. Send it from the '
+                       'Invitations tab.')
         else:
             message = f'Queued {obj.display_name} for an account; NUSD will be told.'
         return htmx_success_message(_TRIGGERS, message, detail=_invite_detail(self.invite, obj))
