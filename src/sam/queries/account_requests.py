@@ -12,7 +12,7 @@ therefore never exported from ``sam/queries/__init__.py``; this module is.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 from sqlalchemy import func, or_
@@ -186,6 +186,69 @@ def readiness_of(row: AccountRequest, resolution: Optional[Resolution]) -> str:
     return 'open'
 
 
+#: Where a sponsor's invitation link stands; ``not_sent`` and ``expired`` need the sponsor.
+INVITE_NOT_SENT, INVITE_AWAITING, INVITE_EXPIRED, INVITE_COMPLETED = (
+    'not_sent', 'awaiting', 'expired', 'completed')
+INVITE_STATUS_LABELS = {INVITE_NOT_SENT: 'Link not sent', INVITE_AWAITING: 'Awaiting invitee',
+                        INVITE_EXPIRED: 'Link expired', INVITE_COMPLETED: 'Completed'}
+INVITE_ATTENTION = (INVITE_NOT_SENT, INVITE_EXPIRED)
+#: ``ACCOUNT_INVITE_TTL_DAYS``'s default; the webapp passes its configured value.
+DEFAULT_INVITE_TTL_DAYS = 30
+
+
+def invite_expires_at(row: AccountRequest, ttl_days: int) -> Optional[datetime]:
+    """When the newest link stops working (the token's age bound), or None if none is out."""
+    return row.invite_sent_at + timedelta(days=ttl_days) if row.invite_sent_at else None
+
+
+def invite_status_of(row: AccountRequest, *, readiness: str, has_ticket: bool,
+                     ttl_days: int, now: Optional[datetime] = None) -> Optional[str]:
+    """Where an open sponsor row's link stands, or None when the link no longer matters.
+
+    ``not_sent``: no link left and NUSD was never told (an operator's link-less invite
+    files a ticket; a pre-ticket row carries ``requested_at``), so nothing will move it.
+    """
+    if (row.sponsor_user_id is None or row.state not in OPEN_STATES or row.is_held
+            or readiness != 'open'):
+        return None
+    if row.completed_at is not None:
+        return INVITE_COMPLETED
+    if row.invite_sent_at is not None:
+        expires = invite_expires_at(row, ttl_days)
+        return INVITE_EXPIRED if (now or datetime.now()) >= expires else INVITE_AWAITING
+    if row.requested_at is None and not has_ticket:
+        return INVITE_NOT_SENT
+    return None
+
+
+def pending_invitations_by_project(session: Session, project_ids: Iterable[int], *,
+                                   ttl_days: int, now: Optional[datetime] = None
+                                   ) -> Dict[int, Dict[str, int]]:
+    """``{project_id: {'waiting': n, 'attention': n}}`` over open, unfulfilled sponsor rows.
+
+    Two queries. No email resolution: an account that just appeared counts as waiting
+    until the next reconcile (15 min) fulfills its row.
+    """
+    ids = sorted({i for i in project_ids if i})
+    if not ids:
+        return {}
+    rows = (session.query(AccountRequest)
+            .filter(AccountRequest.project_id.in_(ids), AccountRequest.is_open,
+                    ~AccountRequest.is_held, AccountRequest.user_id.is_(None),
+                    AccountRequest.sponsor_user_id.isnot(None)).all())
+    tickets = ticket_views(session, [r.account_request_id for r in rows])
+    counts: Dict[int, Dict[str, int]] = {}
+    for row in rows:
+        status = invite_status_of(row, readiness='open',
+                                  has_ticket=bool(tickets.get(row.account_request_id)),
+                                  ttl_days=ttl_days, now=now)
+        if status in (None, INVITE_COMPLETED):
+            continue
+        bucket = counts.setdefault(row.project_id, {'waiting': 0, 'attention': 0})
+        bucket['attention' if status in INVITE_ATTENTION else 'waiting'] += 1
+    return counts
+
+
 def waiting_days(row: AccountRequest, *, today: Optional[date] = None) -> int:
     """Days since the request was made. Clamped at zero if a clock is off."""
     since = row.creation_time.date()
@@ -216,13 +279,15 @@ def event_sponsors(session: Session,
 def request_views(session: Session, rows: Sequence[AccountRequest], *,
                   resolutions: Dict[int, Resolution],
                   events: Dict[int, AccountRequestEvent],
-                  today: Optional[date] = None) -> List[Dict[str, Any]]:
+                  today: Optional[date] = None,
+                  invite_ttl_days: int = DEFAULT_INVITE_TTL_DAYS) -> List[Dict[str, Any]]:
     """One plain dict per row: what the card, the digest and the tab read.
 
     Three batched lookups (sponsors, project codes, tickets) on top of the
     row. Order is the input order. Keys: ``id row first_name last_name name
     email state purpose origin readiness resolution event event_code deadline
-    project_code event_project_code sponsor waiting_days verified tickets``.
+    project_code event_project_code sponsor waiting_days verified tickets
+    invite_status invite_expires_at``.
     """
     sponsor_ids = sorted({r.sponsor_user_id for r in rows if r.sponsor_user_id})
     sponsors = ({u.user_id: u for u in session.query(User)
@@ -231,10 +296,13 @@ def request_views(session: Session, rows: Sequence[AccountRequest], *,
     projects = project_codes(session, {r.project_id for r in rows}
                              | {e.project_id for e in events.values()})
     today = today or date.today()
+    now = datetime.now()
     tickets = ticket_views(session, [r.account_request_id for r in rows])
     views = []
     for r in rows:
         event = events.get(r.event_id) if r.event_id else None
+        readiness = readiness_of(r, resolutions.get(r.account_request_id))
+        row_tickets = tickets.get(r.account_request_id, [])
         views.append({
             'id': r.account_request_id,
             'row': r,
@@ -242,7 +310,7 @@ def request_views(session: Session, rows: Sequence[AccountRequest], *,
             'name': r.display_name, 'email': r.email,
             'state': r.state, 'purpose': r.purpose,
             'origin': origin_of(r),
-            'readiness': readiness_of(r, resolutions.get(r.account_request_id)),
+            'readiness': readiness,
             'resolution': resolutions.get(r.account_request_id),
             'event': event,
             'event_code': event.event_code if event else '',
@@ -252,7 +320,11 @@ def request_views(session: Session, rows: Sequence[AccountRequest], *,
             'sponsor': sponsors.get(r.sponsor_user_id),
             'waiting_days': waiting_days(r, today=today),
             'verified': r.is_verified,
-            'tickets': tickets.get(r.account_request_id, []),
+            'tickets': row_tickets,
+            'invite_status': invite_status_of(r, readiness=readiness,
+                                              has_ticket=bool(row_tickets),
+                                              ttl_days=invite_ttl_days, now=now),
+            'invite_expires_at': invite_expires_at(r, invite_ttl_days),
         })
     return views
 

@@ -43,7 +43,8 @@
     {% endcall %}
     {% else %}
     <p class="small text-muted mb-2">
-        They will be emailed a link to finish the request.&nbsp;{{ help_icon(g_invite_link(invite_ttl_days), rich=True, title='Invitation link') }}
+        They will be emailed a link to accept; the account team is told only once they
+        finish it, so let them know to expect it.&nbsp;{{ help_icon(g_invite_link(invite_ttl_days), rich=True, title='Invitation link') }}
         {% if preview_url %}{{ preview_button(preview_url, 'invitePreviewPane') }}{% endif %}
     </p>
     {% endif %}

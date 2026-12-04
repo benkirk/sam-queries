@@ -15,5 +15,12 @@ Agreement:       {% if eula_accepted_on %}accepted {{ eula_accepted_on }} (text 
 {% endif %}{% if middle_name %}Middle name:     {{ middle_name }}
 {% endif %}{% if note %}Note:            {{ note }}
 {% endif %}SAM request:     #{{ request_id }}{% if queue_url %}  {{ queue_url }}{% endif %}
-
+{% if auto_enroll %}
+Create the account only. SAM adds this person to {{ project_code }}{% if event_code %} (event {{ event_code }}){% endif %}
+automatically, about 15 minutes after the account reaches SAM, ONLY IF the
+new account carries this email as its primary or a secondary address:
+    {{ email }}
+With any other address SAM cannot match it and the person is NOT added; then
+add this address to the account, or add them to {{ project_code }} by hand.
+{% endif %}
 Sent by the NSF NCAR Systems Accounting Manager when the request became ready.

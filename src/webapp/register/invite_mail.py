@@ -39,9 +39,9 @@ def can_send_invite(row: AccountRequest) -> bool:
 def invite_messages(rows: Sequence[AccountRequest], *, sent_at: datetime,
                     requested_by: str, link_for: Callable[[AccountRequest], str]) -> List:
     """One invitation per row; the send signs a real link, a preview a placeholder."""
-    ttl_days = int(current_app.config.get('ACCOUNT_INVITE_TTL_DAYS', 30))
+    ttl_days = tokens.invite_ttl_days()
     views = request_views(db.session, rows, resolutions={},
-                          events=events_for(db.session, rows))
+                          events=events_for(db.session, rows), invite_ttl_days=ttl_days)
     return [
         build_invite_message(
             v['row'], sent_at=sent_at, expires_days=ttl_days, invite_url=link_for(v['row']),

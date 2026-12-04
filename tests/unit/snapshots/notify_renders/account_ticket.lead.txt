@@ -16,4 +16,11 @@ Middle name:     Augusta
 Note:            Visiting scholar for the fall term.
 SAM request:     #41  https://sam.hpc.ucar.edu/admin/account-requests?request=41
 
+Create the account only. SAM adds this person to SCSG0001 (event WRF-OCT-2026)
+automatically, about 15 minutes after the account reaches SAM, ONLY IF the
+new account carries this email as its primary or a secondary address:
+    ada.lovelace@example.edu
+With any other address SAM cannot match it and the person is NOT added; then
+add this address to the account, or add them to SCSG0001 by hand.
+
 Sent by the NSF NCAR Systems Accounting Manager when the request became ready.

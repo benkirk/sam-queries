@@ -87,9 +87,15 @@ def invite_token(row_id: int, sent_at: datetime) -> str:
     return _serializer(SALT_INVITE).dumps({'id': int(row_id), 'sent': invite_stamp(sent_at)})
 
 
+def invite_ttl_days() -> int:
+    """How long an invitation link works, counted from its send."""
+    from sam.queries.account_requests import DEFAULT_INVITE_TTL_DAYS
+    return int(current_app.config.get('ACCOUNT_INVITE_TTL_DAYS', DEFAULT_INVITE_TTL_DAYS))
+
+
 def read_invite_token(token: str) -> Tuple[Optional[int], Optional[str], str]:
     """``(row_id, sent, problem)``; ``problem`` is '', ``'expired'`` or ``'invalid'``."""
-    max_age = int(current_app.config.get('ACCOUNT_INVITE_TTL_DAYS', 30)) * 86400
+    max_age = invite_ttl_days() * 86400
     try:
         payload = _serializer(SALT_INVITE).loads(token, max_age=max_age)
     except SignatureExpired:

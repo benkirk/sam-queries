@@ -17,12 +17,14 @@ from typing import Any, Dict, List, Optional, Sequence
 from sqlalchemy.orm import Session
 
 from sam import fmt
-from sam.core.account_requests import (CREATED_BY_SELF, PURPOSE_REACTIVATION, AccountRequest,
+from sam.core.account_requests import (CREATED_BY_SELF, PURPOSE_ENROLLMENT,
+                                       PURPOSE_REACTIVATION, AccountRequest,
                                        AccountRequestEvent)
 from sam.notify import Message, Recipient
 
 from .account_requests import (
-    GROUP_LABELS, GROUP_OTHER, GROUP_PROJECT, ORIGIN_SELF, ORIGIN_SWEEP, events_for,
+    GROUP_LABELS, GROUP_OTHER, GROUP_PROJECT, INVITE_AWAITING, INVITE_COMPLETED,
+    INVITE_EXPIRED, INVITE_NOT_SENT, ORIGIN_SELF, ORIGIN_SWEEP, events_for,
     group_by_event, origin_of, request_views,
     waiting_days,
 )
@@ -46,11 +48,15 @@ REACTIVATION_TICKET_SUBJECT = "Reactivate HPC User '{name}'"
 _STAMP = '%Y-%m-%d %H:%M'
 
 
-def invite_label(row: AccountRequest) -> str:
-    """The queue badge text: 'awaiting invitee', 'completed <date>', or ''."""
-    if row.invite_state == 'completed':
-        return f'completed {fmt.date_str(row.completed_at)}'
-    return 'awaiting invitee' if row.invite_state == 'awaiting' else ''
+_INVITE_WORDS = {INVITE_AWAITING: 'awaiting invitee', INVITE_EXPIRED: 'link expired',
+                 INVITE_NOT_SENT: 'link not sent'}
+
+
+def invite_label(view: Dict[str, Any]) -> str:
+    """The queue badge text for a ``request_views`` row; '' once the link stops mattering."""
+    if view['invite_status'] == INVITE_COMPLETED:
+        return f"completed {fmt.date_str(view['row'].completed_at)}"
+    return _INVITE_WORDS.get(view['invite_status'], '')
 
 
 def queue_summary_context(session: Session, rows: Sequence[AccountRequest], *,
@@ -82,7 +88,7 @@ def queue_summary_context(session: Session, rows: Sequence[AccountRequest], *,
             'state': v['state'],
             'assignee': r.assignee or '',
             'note': note[0] if note else '',
-            'invite': invite_label(r),
+            'invite': invite_label(v),
         }
 
     out_events, out_rows = [], []
@@ -373,6 +379,8 @@ def build_ticket_message(row: AccountRequest, *, view: Dict[str, Any], recipient
             'request_id': row.account_request_id,
             'queue_url': queue_url,
             'reactivate_username': row.xras_username if reactivation else '',
+            # Reconcile adds the membership itself, matched by this email.
+            'auto_enroll': bool(row.purpose == PURPOSE_ENROLLMENT and view['project_code']),
         },
         entity=('account_request', row.account_request_id),
         projcode=view['project_code'] or None,

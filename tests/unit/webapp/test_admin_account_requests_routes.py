@@ -535,3 +535,57 @@ class TestAFulfilledRowIsDone:
         html = auth_client.get(f'{FRAGMENT}?request={sweep_request}').get_data(as_text=True)
         assert '>fulfilled</span>' in html and '>open</span>' not in html
         assert 'aria-label="Claim"' not in html and 'aria-label="Dismiss"' not in html
+
+
+@pytest.fixture
+def unsent_invite(app):
+    """A committed sponsor invitation whose link never went out."""
+    from sam.core.account_requests import AccountRequest
+    from sam.core.users import User
+    from sam.projects.projects import Project
+    from webapp.extensions import db
+
+    with app.app_context():
+        project = db.session.query(Project).filter(Project.is_active).first()
+        sponsor = User.get_by_username(db.session, 'benkirk')
+        row = AccountRequest.create(
+            db.session, email='zz.unsent.invite@example.invalid', first_name='Una',
+            last_name='Sent', purpose='enrollment', project_id=project.project_id,
+            sponsor_user_id=sponsor.user_id, created_by='benkirk', verified_by='benkirk')
+        db.session.commit()
+        row_id = row.account_request_id
+
+    yield row_id
+
+    with app.app_context():
+        db.session.query(AccountRequest).filter(
+            AccountRequest.account_request_id == row_id).delete()
+        db.session.commit()
+
+
+class TestAStalledInvitation:
+    """The queue says why a sponsor row is stuck and offers the link from the row."""
+
+    def test_the_row_says_not_sent_and_offers_send(self, auth_client, unsent_invite):
+        html = auth_client.get(f'{FRAGMENT}?request={unsent_invite}').get_data(as_text=True)
+        assert 'Invitation link never sent' in html
+        assert 'aria-label="Send invitation"' in html
+        assert f'/requests/{unsent_invite}/invite-preview' in html
+        assert 'data-bs-target="#invitationModal"' in html
+
+    def test_the_invitation_facet_counts_it(self, auth_client, unsent_invite):
+        html = auth_client.get(f'{FRAGMENT}?request={unsent_invite}').get_data(as_text=True)
+        assert 'Link not sent' in html
+        html = auth_client.get(f'{FRAGMENT}?request={unsent_invite}&invite=awaiting'
+                               ).get_data(as_text=True)
+        assert f'id="account-request-{unsent_invite}"' not in html
+
+    def test_the_page_carries_the_dialog_shell(self, auth_client):
+        assert 'id="invitationModal"' in auth_client.get(PAGE).get_data(as_text=True)
+
+    def test_no_send_and_no_shell_with_invitations_off(self, auth_client, app, unsent_invite,
+                                                       monkeypatch):
+        monkeypatch.setitem(app.config, 'ACCOUNT_INVITATIONS_ENABLED', False)
+        html = auth_client.get(f'{FRAGMENT}?request={unsent_invite}').get_data(as_text=True)
+        assert 'aria-label="Send invitation"' not in html
+        assert 'id="invitationModal"' not in auth_client.get(PAGE).get_data(as_text=True)

@@ -4,7 +4,7 @@
 {% from 'dashboards/fragments/sort_link.html' import sort_header with context %}
 {% from 'dashboards/fragments/project_bits.html' import project_link %}
 {% from 'dashboards/fragments/xras_bits.html' import request_link %}
-{% from 'dashboards/fragments/account_request_bits.html' import invite_details, ticket_details, kind_icons, queue_actions, readiness_icons, status_line %}
+{% from 'dashboards/fragments/account_request_bits.html' import invite_action, invite_details, ticket_details, kind_icons, queue_actions, readiness_icons, status_line %}
 {#
   The account-request queue card.
 
@@ -19,6 +19,7 @@
     sort / sortable_columns / form_id / target_id / fragment_url
     digest_recipient  NOTIFY_ACCOUNT_QUEUE_TO, or ''
     can_open_xras   the XRAS request dialog is on the page (MANAGE_XRAS, XRAS configured)
+    views carry `can_invite`: a Send/Resend link opening the page's #invitationModal
 
   Every row action answers with an HX-Trigger (`refreshAccountQueue`); the
   two that take a reason open the shared #auditDetailsModal from the card,
@@ -94,6 +95,7 @@
             {{ facet_row('Purpose', facet_values.purpose, form_id, 'purpose', active=selected.purpose) }}
             {{ facet_row('Origin', facet_values.origin, form_id, 'origin', active=selected.origin) }}
             {{ facet_row('Readiness', facet_values.readiness, form_id, 'readiness', active=selected.readiness) }}
+            {{ facet_row('Invitation', facet_values.invite, form_id, 'invite', active=selected.invite) }}
             {{ facet_row('Event', facet_values.event, form_id, 'event', active=selected.event) }}
             {{ facet_clear_all(form_id, search or (selected.values() | select | list)) }}
         </div>
@@ -173,7 +175,7 @@
                     {# Not a collapse trigger: the ticket link inside would toggle the row too. #}
                     <td>{{ status_line(v) }}</td>
                     {# A fulfilled row is done: nothing to claim, dismiss or reject. #}
-                    <td class="text-end text-nowrap">{% if v.readiness != 'fulfilled' %}{{ queue_actions(v.id, r.state, email=v.email, verified=v.verified, full=True) }}{% endif %}</td>
+                    <td class="text-end text-nowrap">{{ invite_action(v) }}{% if v.readiness != 'fulfilled' %}{{ queue_actions(v.id, r.state, email=v.email, verified=v.verified, full=True) }}{% endif %}</td>
                 </tr>
                 <tr class="collapse" id="{{ body_id }}">
                     <td></td>

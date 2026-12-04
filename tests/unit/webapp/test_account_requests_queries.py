@@ -13,6 +13,7 @@ from factories import (
     make_account_request_event,
     make_email_address,
     make_event_enrollment,
+    make_external_ticket,
     make_project,
     make_user,
 )
@@ -27,6 +28,8 @@ from sam.queries.account_requests import (
     events_for,
     events_for_user,
     group_by_event,
+    invite_status_of,
+    pending_invitations_by_project,
     queue_counts,
     queue_requests,
     readiness_of,
@@ -338,3 +341,84 @@ class TestCrossProjectEventReads:
         assert enrolled_event_ids(session, user.user_id) == set()
         make_event_enrollment(session, event=event, user=user)
         assert enrolled_event_ids(session, user.user_id) == {event.account_request_event_id}
+
+
+class TestInviteStatus:
+    """Why an open sponsor row is not moving; None once the link stops mattering."""
+
+    NOW = datetime(2026, 12, 4, 12, 0)
+
+    def _status(self, row, *, readiness='open', has_ticket=False):
+        return invite_status_of(row, readiness=readiness, has_ticket=has_ticket,
+                                ttl_days=30, now=self.NOW)
+
+    def _sponsored(self, session, **fields):
+        return make_account_request(session, purpose='enrollment',
+                                    sponsor=make_user(session), **fields)
+
+    def test_a_live_link_is_awaiting_and_expires_at_the_ttl(self, session):
+        row = self._sponsored(session)
+        row.mark_invite_sent(self.NOW - timedelta(days=29, hours=23))
+        assert self._status(row) == 'awaiting'
+        row.mark_invite_sent(self.NOW - timedelta(days=30))
+        assert self._status(row) == 'expired'
+
+    def test_a_completed_link_is_completed(self, session):
+        row = self._sponsored(session)
+        row.mark_invite_sent(self.NOW - timedelta(days=60))
+        row.completed_at = self.NOW
+        assert self._status(row) == 'completed'
+
+    def test_no_link_and_no_ticket_is_not_sent(self, session):
+        row = self._sponsored(session)
+        assert self._status(row) == 'not_sent'
+
+    def test_a_linkless_invite_with_a_ticket_or_a_digest_is_not_stuck(self, session):
+        row = self._sponsored(session)
+        assert self._status(row, has_ticket=True) is None
+        row.mark_requested(self.NOW)
+        assert self._status(row) is None
+
+    def test_none_once_the_link_no_longer_matters(self, session):
+        assert self._status(make_account_request(session)) is None          # no sponsor
+        row = self._sponsored(session)
+        assert self._status(row, readiness='ready') is None                 # account exists
+        row.dismiss('op', 'duplicate')
+        assert self._status(row) is None                                    # closed
+
+    def test_a_held_submission_is_none(self, session):
+        row = make_account_request(session, purpose='submission', by='self',
+                                   sponsor=make_user(session))
+        assert row.is_held and self._status(row) is None
+
+    def test_request_views_carry_it(self, session):
+        row = self._sponsored(session)
+        row.mark_invite_sent(datetime.now() - timedelta(days=40))
+        view, = request_views(session, [row], resolutions={}, events={}, invite_ttl_days=30)
+        assert view['invite_status'] == 'expired'
+        assert view['invite_expires_at'] == row.invite_sent_at + timedelta(days=30)
+
+
+class TestPendingInvitationsByProject:
+
+    def test_counts_split_waiting_from_attention(self, session):
+        project, sponsor = make_project(session), make_user(session)
+        now = datetime.now()
+
+        def invite(**fields):
+            return make_account_request(session, purpose='enrollment', project=project,
+                                        sponsor=sponsor, **fields)
+        invite().mark_invite_sent(now - timedelta(days=2))     # awaiting
+        invite().mark_invite_sent(now - timedelta(days=45))    # expired
+        invite()                                               # not sent
+        ticketed = invite()                                    # link-less, ticket filed
+        make_external_ticket(session, entity_id=ticketed.account_request_id)
+        invite().completed_at = now                            # with NUSD
+        session.flush()
+        invite().dismiss('op', 'duplicate')                    # closed
+        make_account_request(session, purpose='enrollment', project=project)  # no sponsor
+        counts = pending_invitations_by_project(session, [project.project_id], ttl_days=30)
+        assert counts == {project.project_id: {'waiting': 1, 'attention': 2}}
+
+    def test_no_projects_no_query(self, session):
+        assert pending_invitations_by_project(session, [], ttl_days=30) == {}
