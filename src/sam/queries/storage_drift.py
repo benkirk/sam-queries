@@ -443,6 +443,26 @@ ACTIONS = ('create', 'adjust', 'split', 'expire', 'restore')
 _TICKETED_ACTIONS = ('create', 'adjust', 'split')
 
 
+def still_open_lines(rows, items) -> list[str]:
+    """One line per filed row in the digest's words, at this report's quota when it has one."""
+    from sam import fmt
+    current = {i.account_id: i for i in items}
+    lines = []
+    for row in sorted(rows, key=lambda r: r.projcode):
+        cur = current.get(row.account_id)
+        action = cur.action if cur is not None else None
+        if action not in _TICKETED_ACTIONS:
+            action = ('create' if row.category == 'allocation_without_quota'
+                      else 'split' if row.shape == 'subtree' else 'adjust')
+        target = fmt.amount(row.target_tib)
+        now = fmt.amount(cur.quota_tib if cur is not None else row.quota_tib)
+        lines.append(f'- {row.projcode}: ' + (
+            f'create {target} TiB' if action == 'create'
+            else f'set {target} TiB total (now {now})' if action == 'split'
+            else f'set {target} TiB (now {now})'))
+    return lines
+
+
 def _tib(x) -> Optional[float]:
     return None if x is None else round(x, 2)
 
