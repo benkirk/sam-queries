@@ -1,0 +1,14 @@
+{
+  "extraKnownMarketplaces": {
+    "arc-toolkit": {
+      "source": {
+        "source": "github",
+        "repo": "NCAR/arc-claude-toolkit"
+      },
+      "autoUpdate": true
+    }
+  },
+  "enabledPlugins": {
+    "arc-toolkit@arc-toolkit": true
+  }
+}
