@@ -518,14 +518,9 @@ def test_prose_avoids_changelog_phrasing():
 
 DEFAULT_LINE_BUDGET = 250
 LINE_BUDGETS = {
-    # +7 on 2026-09-27: the samuel_role_* RBAC catalog and its RBAC_SOURCE switch.
-    # +25 on 2026-10-05: the filter tiers and their macros, and the compose --watch trap.
-    ".claude/skills/wire-dashboard-feature/SKILL.md": 275,
-    # +10 on 2026-11-26: the 404-top scanner line and the client-IP-collapsed WARN.
-    # +14 on 2026-11-26: section 5a, the logs line and its size guard (Ben allowed it).
-    ".claude/skills/watch-prod/SKILL.md": 274,
     # +1 on 2026-11-26: the src/logarchive/ line in Code Organization.
-    "CLAUDE.md": 440,
+    # +9 on 2026-12-05: the arc-toolkit plugin section, where the skills now live.
+    "CLAUDE.md": 449,
     "CONTRIBUTING.md": 740,
     "README.md": 1070,
     "collectors/README.md": 370,
