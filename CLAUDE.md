@@ -124,6 +124,15 @@ sam-queries/
 
 ---
 
+## Skills (`arc-toolkit` plugin)
+
+Skills live in the `arc-toolkit` plugin (`NCAR/arc-claude-toolkit`, registered with auto
+update in `.claude/settings.json`). Install once: `claude plugin install arc-toolkit@arc-toolkit
+--scope user`. Call them as `arc-toolkit:<skill>` (`sam-pr-review`, `watch-prod`, `watch-dev`,
+`watch-tomcat`, `profile-dev`, `wire-dashboard-feature`, `update-vendored-assets`,
+`unplanned-city-sweep`) and edit them there. It also adds `brain_search` and `brain_propose` over
+`NCAR/arc-second-brain`, the team wiki checked daily against this repo; the code wins.
+
 ## Topic rules (`.claude/rules/`)
 
 A rule loads only when Claude reads, writes or edits a file matching its
@@ -364,7 +373,7 @@ see docs/AUTHENTICATION.md § Local development.
 XRAS levers off. Argo app `sam-query-dev` deploys it into `sam-queries-dev` from
 the `cirrus-dev` pin (every staging push, or `gh workflow run "Publish Images and
 CIRRUS Deploy" --ref <branch>`); `make refresh-dev` reloads its data; every
-`scripts/cirrus_*.sh` takes `--env dev` (`watch-dev` skill). Limiter tiers are off
+`scripts/cirrus_*.sh` takes `--env dev` (`arc-toolkit:watch-dev` skill). Limiter tiers are off
 on dev except login. Record: `docs/plans/implemented/K8S_DEV_ENVIRONMENT.md`; gate: `helm/tests/test-dev-render.sh`.
 
 ### Skipping CI for trivial changes
