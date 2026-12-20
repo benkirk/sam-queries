@@ -261,3 +261,19 @@ class TestTheUsernameLink:
         page.wait_for_timeout(500)
         assert card.locator('tr.collapse.show').count() >= 1
         assert icon.evaluate('e => getComputedStyle(e).transform') != flat
+
+
+def test_a_parked_verdict_is_a_warning_not_a_success(page, errors):
+    """A row whose pre-flight parks must never read as 'Would succeed'."""
+    card = _load(page)
+    parked = card.locator('.xras-verdict:has(.fa-circle-pause)')
+    if parked.count() == 0:
+        pytest.skip('no parked action on this stack')
+    first = parked.first
+    assert 'Would park' in first.text_content()
+    assert 'text-warning-emphasis' in first.get_attribute('class')
+    assert 'hand-application' in first.get_attribute('title')
+    assert 'Would succeed' not in first.text_content()
+    assert not errors.console, errors.console
+    assert not errors.exceptions, errors.exceptions
+    assert not errors.htmx(), errors.htmx()
