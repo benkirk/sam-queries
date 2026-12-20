@@ -10,7 +10,7 @@
     'allocation_missing': 'No SAM allocation', 'amount_differs': 'Amount differs',
     'begin_differs': 'Begin differs', 'end_differs': 'End differs'} %}
 {% macro span(begin, end, guessed) -%}
-{{ begin | fmt_date }} – {{ end | fmt_date }}
+{%- if begin is none and end is none %}—{% else %}{{ begin | fmt_date }}<span class="d-block">– {{ end | fmt_date }}</span>{% endif %}
 {%- if guessed and (begin is none or end is none) %} {{ tag('approximate', title='The date is decided when SAM creates the allocation, so XRAS has none to compare') }}{% endif %}
 {%- endmacro %}
 
@@ -27,32 +27,27 @@
 {% if audit.complete %}{% call outcome('success', 'All ' ~ (audit.rows | length | fmt_plural('award')) ~ ' match SAM.') %}{% endcall %}
 {% else %}<p>No mismatches in the awards that were read.</p>{% endif %}
 {% else %}
-{% call outcome('warning', (rows | length | fmt_plural('award')) ~ ' differ from SAM.') %}{% endcall %}
+{% call outcome('warning', (rows | length | fmt_plural('award')) ~ (' differs' if rows | length == 1 else ' differ') ~ ' from SAM.') %}{% endcall %}
 {{ section_label('XRAS vs SAM') }}
 <div class="table-responsive">
 <table class="table table-sm align-middle mb-3">
     <thead>
         <tr>
             <th>Resource</th>
-            <th class="col-shrink">Issues</th>
             <th class="col-num">XRAS</th>
             <th class="col-num">SAM</th>
-            <th class="col-shrink">XRAS dates</th>
-            <th class="col-shrink">SAM dates</th>
         </tr>
     </thead>
     <tbody>
     {% for r in rows %}
         {% set guessed = 'approximate' in r.issues %}
         <tr>
-            <td class="cell-truncate" title="{{ r.sam_resource or r.xras_resource }}">{{ r.sam_resource or r.xras_resource }}{% if r.units %}<span class="text-muted small d-block">{{ r.units }}</span>{% endif %}</td>
-            <td class="col-shrink">
-                {% for kind in r.issues %}{{ attention(labels[kind]) if kind in labels else tag(kind | replace('_', ' ')) }} {% endfor %}
+            <td>
+                {{ r.sam_resource or r.xras_resource }}{% if r.units %}<span class="text-muted small d-block">{{ r.units }}</span>{% endif %}
+                <div>{% for kind in r.issues %}{{ attention(labels[kind]) if kind in labels else tag(kind | replace('_', ' ')) }} {% endfor %}</div>
             </td>
-            <td class="col-num">{{ r.xras_amount | fmt_number(raw=True) }}</td>
-            <td class="col-num">{{ r.sam_amount | fmt_number(raw=True) }}</td>
-            <td class="col-shrink text-nowrap">{{ span(r.xras_begin, r.xras_end, guessed) }}</td>
-            <td class="col-shrink text-nowrap">{{ span(r.sam_begin, r.sam_end, false) }}</td>
+            <td class="col-num">{{ r.xras_amount | fmt_number(raw=True) }}<span class="d-block small text-muted">{{ span(r.xras_begin, r.xras_end, guessed) }}</span></td>
+            <td class="col-num">{{ r.sam_amount | fmt_number(raw=True) }}<span class="d-block small text-muted">{{ span(r.sam_begin, r.sam_end, false) }}</span></td>
         </tr>
     {% endfor %}
     </tbody>
@@ -61,7 +56,7 @@
 {% endif %}
 
 {% if approximate %}
-<p class="small text-muted">{{ approximate | length | fmt_plural('award') }} approximate: dates are predicted, or
+<p class="small text-muted">{{ approximate | length | fmt_plural('award') }} {{ 'is' if approximate | length == 1 else 'are' }} approximate: dates are predicted, or
     decided when SAM creates the allocation, so a date difference there can be expected.</p>
 {% endif %}
 

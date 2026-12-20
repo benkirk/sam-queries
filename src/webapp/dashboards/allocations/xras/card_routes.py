@@ -1,8 +1,8 @@
 """XRAS action-log page and its worklist card fragments.
 
 The read surface of the Allocations -> XRAS tab: the ``/xras`` page shell plus
-the four HTMX fragment routes it loads (action log, activity/pending, the
-Pending Users worklist, and the shared window control). Moved out of
+the HTMX fragment routes it loads (action log, activity/pending, the
+Pending Users worklist, the shared window control, and the dialog's award check). Moved out of
 ``blueprint.py``; the constants and filter/facet helpers live in ``_shared``.
 """
 

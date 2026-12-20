@@ -34,7 +34,7 @@ def _open_dialog(page):
     assert response is not None and response.status == 200
     link = page.locator('[hx-get*="xras_request_detail"]').first
     try:
-        link.wait_for(state='attached', timeout=20_000)
+        link.wait_for(state='attached', timeout=8_000)
     except Exception:
         pytest.skip('no swept requests on this stack')
     link.click()
@@ -73,9 +73,8 @@ def test_the_control_is_inert_until_clicked(page, audit, errors):
 
 @pytest.mark.parametrize('reason', sorted(OUTAGES))
 def test_an_outage_swaps_a_message_in_and_the_modal_stays_open(page, errors, reason):
-    calls = []
-    page.route(AUDIT, lambda route: (calls.append(1), route.fulfill(
-        status=200, content_type='text/html', body=_message(OUTAGES[reason])))[1])
+    page.route(AUDIT, lambda route: route.fulfill(
+        status=200, content_type='text/html', body=_message(OUTAGES[reason])))
     _open_dialog(page)
     page.locator(CONTROL).click()
     body = page.locator('#xrasModalBody')
