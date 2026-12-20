@@ -13,6 +13,21 @@
 (function () {
     'use strict';
 
+    /* A tab strip that overflows opens with its active tab in view: scrollLeft only, so the
+     * page does not jump (scrollIntoView would move it too). Waits for the web fonts, which
+     * change the strip's width. */
+    function revealActiveTabs() {
+        document.querySelectorAll('.nav-tabs, .nav-pills').forEach(function (strip) {
+            var active = strip.querySelector('.nav-link.active');
+            if (!active || strip.scrollWidth <= strip.clientWidth) { return; }
+            var s = strip.getBoundingClientRect(), a = active.getBoundingClientRect();
+            if (a.right > s.right || a.left < s.left) {
+                strip.scrollLeft += a.left - s.left - (strip.clientWidth - a.width) / 2;
+            }
+        });
+    }
+    (document.fonts ? document.fonts.ready : Promise.resolve()).then(revealActiveTabs);
+
     /* ================= Allocations dashboard ================= */
 
     /* After a successful "Create Adjustment" POST (HX-Trigger event),
