@@ -316,7 +316,6 @@ is when each will be reached for:
 |---|---|
 | "What did this action write?" | the runbook's correlation query (action → `allocation_transaction` rows in the dispatch window), surfaced on the action detail modal instead of pasted into a SQL prompt |
 | `manual` rows have no "done" | a parked row worked by hand leaves no record. Cheapest honest fix: an event-style note ("applied by hand by X", timestamp) on the row — vocabulary shaped like `xras_activation_event`, not a status rewrite |
-| `replayed` docstring drift | `sam/integration/xras.py` documents a status the code never writes (`rechecked`); becomes actively confusing the day § 3 adds a real re-apply vocabulary |
 | Feed-A preflight on the CLI path | handlers register by import side effect, fired only by `webapp/api/xras/actions.py`; `sam-admin xras --accounts` never imports them, so every dispatch parks and `_validate` maps a parked result to **"would succeed"**. The playbook recommends that command. Fix + test in Phase 0 of [`XRAS_PUSH_READINESS.md`](implemented/XRAS_PUSH_READINESS.md) |
 | `manual` ≠ success | the same `_validate` discards the `DispatchResult`; a parked action shows green on the Accounts card too. Carry `preflight_status` on `ActionRef` and derive `would_succeed` from it |
 | Feed-B `ActionRef.action_type` | set from `requestType`, which `schemas/forms/xras.py` documents as not the action type; read the action's `actionType` |
