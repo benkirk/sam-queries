@@ -308,13 +308,12 @@ not a flag." This section is that conversation's agenda:
 
 ## 4 · Paper cuts, recorded so they are not rediscovered
 
-All tier A. The first four are already noted in the playbook § 6 or the account-queue page;
+All tier A. The first three are already noted in the playbook § 6 or the account-queue page;
 the last three were found in the 2026-08-23 research pass. Listed here because triage week
 is when each will be reached for:
 
 | | |
 |---|---|
-| `--status unmapped` unreachable | derive the `click.Choice` from `XRAS_ACTION_STATUSES`; give `unmapped` a style in `src/cli/xras/display.py` |
 | "What did this action write?" | the runbook's correlation query (action → `allocation_transaction` rows in the dispatch window), surfaced on the action detail modal instead of pasted into a SQL prompt |
 | `manual` rows have no "done" | a parked row worked by hand leaves no record. Cheapest honest fix: an event-style note ("applied by hand by X", timestamp) on the row — vocabulary shaped like `xras_activation_event`, not a status rewrite |
 | `replayed` docstring drift | `sam/integration/xras.py` documents a status the code never writes (`rechecked`); becomes actively confusing the day § 3 adds a real re-apply vocabulary |
