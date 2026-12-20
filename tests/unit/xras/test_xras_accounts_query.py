@@ -33,6 +33,7 @@ import pytest
 from factories import make_email_address, make_user, make_xras_remediation_event
 
 from sam.queries.xras_accounts import (
+    _would_succeed,
     PERSON_FIELDS,
     ActionRef,
     PendingFeed,
@@ -1232,3 +1233,17 @@ class TestWhichRosterCounts:
         record = _record(lapsed_member.username, 'nobody-user-new1', action_type=action_type)
         assert self._classes(session, record) == {
             lapsed_member.username: 'inactive', 'nobody-user-new1': 'absent'}
+
+
+class TestWouldSucceedMapsEachPreflightStatus:
+    """``rechecked`` is the only success; ``manual`` parks and is not one."""
+
+    @pytest.mark.parametrize('status, expected', [
+        ('rechecked', True),
+        ('failed', False),
+        ('manual', False),
+        ('incomplete', None),
+        (None, None),
+    ])
+    def test_the_mapping(self, status, expected):
+        assert _would_succeed(status) is expected

@@ -906,3 +906,73 @@ class TestTheQueueLink:
         assert '>fulfilled</span>' in body and ': fulfilled' in body
         assert 'claimed · operator1' not in body
         assert f'/admin/account-requests/{committed_account_request}/' not in body
+
+
+class TestAParkedActionIsNotGreen:
+    """A ``manual`` pre-flight renders as a warning verdict, never as success."""
+
+    @staticmethod
+    def _publish(preflight, would_succeed, messages):
+        from sam.integration.xras_api.cache import store_pending_worklist
+        store_pending_worklist({
+            'generated_at': datetime(2026, 8, 20), 'window_days': 90,
+            'status': 'Approved', 'requests_seen': 1, 'requests_in_window': 1,
+            'budget_exhausted': False, 'pending_push': 1,
+            'pending_push_sample': [],
+            'counts': {'total': 1, 'absent': 1, 'inactive': 0,
+                       'placeholder': 0, 'reconciled': 0},
+            'rows': [{'username': 'ghostparked', 'classification': 'absent',
+                      'remedy': 'create', 'placeholder': False,
+                      'roles': ('PI',), 'is_account_to_be_created': False,
+                      'is_reconciled': None, 'person': None,
+                      'sources': ['reports'],
+                      'actions': [{'action_log_id': None,
+                                   'request_number': 'NCAR9002',
+                                   'action_type': 'Date Adjustment',
+                                   'status': 'Approved', 'received_time': None,
+                                   'submit_date': _recent_submit_date(),
+                                   'source': 'reports',
+                                   'would_succeed': would_succeed,
+                                   'preflight_status': preflight,
+                                   'reject_messages': list(messages)}]}],
+        })
+
+    @pytest.fixture
+    def _configured(self, monkeypatch):
+        monkeypatch.setenv('XRAS_OUTGOING_ENABLED', '1')
+        monkeypatch.setenv('XRAS_API_KEY', 'k')
+        monkeypatch.setattr('sam.integration.xras_api.people.get_person',
+                            lambda u: None)
+
+    def _verdict(self, auth_client):
+        body = auth_client.get(URL).get_data(as_text=True)
+        start = body.index('xras-verdict')
+        return body[body.rindex('<span', 0, start):body.index('</span>', start)]
+
+    def test_manual_renders_the_warning_verdict_with_the_hand_tooltip(
+            self, auth_client, _configured):
+        self._publish('manual', False, ['no handler is registered for X'])
+        cell = self._verdict(auth_client)
+        assert 'Would park' in cell
+        assert 'text-warning-emphasis' in cell
+        assert 'fa-circle-pause' in cell
+        assert 'text-success-emphasis' not in cell
+        assert 'Needs hand-application: no handler is registered for X' in cell
+
+    def test_manual_without_a_reason_still_says_hand_application(
+            self, auth_client, _configured):
+        self._publish('manual', False, [])
+        assert 'title="Needs hand-application"' in self._verdict(auth_client)
+
+    @pytest.mark.parametrize('preflight, word, tone', [
+        ('rechecked', 'Would succeed', 'success'),
+        ('failed', 'Would fail', 'danger'),
+        ('incomplete', 'Incomplete', 'info'),
+    ])
+    def test_the_other_statuses_are_unchanged(
+            self, auth_client, _configured, preflight, word, tone):
+        self._publish(preflight, preflight == 'rechecked', [])
+        cell = self._verdict(auth_client)
+        assert word in cell
+        assert f'text-{tone}-emphasis' in cell
+        assert 'Needs hand-application' not in cell
