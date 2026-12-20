@@ -756,3 +756,49 @@ def test_xras_remediations_card_route(auth_client, route_count_queries, monkeypa
         f'{counts[25].summary()}')
     assert counts[25].count == counts[5].count, (
         f'not flat in rows: {counts[5].count} at 5, {counts[25].count} at 25')
+
+
+def test_xras_award_audit_fragment_route(auth_client, route_count_queries, session, monkeypatch):
+    """The dialog's award check: one SAM read per table, whatever the award count."""
+    from datetime import datetime as _dt
+    from sam.accounting.accounts import Account
+    from sam.accounting.allocations import Allocation
+    from sam.integration.xras import XrasResourceRepositoryKeyResource as KeyMap
+    from sam.integration.xras_api import XrasApiClient, cache as xras_cache
+    from sam.integration.xras_api.config import XrasApiConfig
+    from sam.projects.projects import Project
+    from sam.resources.resources import Resource
+
+    row = (session.query(Allocation, KeyMap.resource_repository_key)
+           .join(Account, Account.account_id == Allocation.account_id)
+           .join(Project, Project.project_id == Account.project_id)
+           .join(Resource, Resource.resource_id == Account.resource_id)
+           .join(KeyMap, KeyMap.resource_id == Resource.resource_id)
+           .filter(Project.is_active, Resource.is_active, Allocation.is_active,
+                   Allocation.deleted.is_(False), Allocation.end_date.isnot(None),
+                   Allocation.start_date >= Resource.commission_date,
+                   Allocation.start_date <= _dt.now())
+           .order_by(Allocation.allocation_id).first())
+    if row is None:
+        pytest.skip('snapshot has no live allocation on an XRAS-mapped resource')
+    alloc, key = row
+    projcode = alloc.account.project.projcode
+    family = [{'requestId': 1, 'requestNumber': projcode, 'actions': [{
+        'actionId': 1, 'actionType': 'New', 'actionStatus': 'Approved',
+        'allocationDates': [{'allocationDateType': 'Approved',
+                             'beginDate': alloc.start_date.date().isoformat(),
+                             'endDate': alloc.end_date.date().isoformat()}],
+        'resources': [{'resourceId': 4242, 'resourceName': 'Mapped', 'type': 'Approved',
+                       'amount': alloc.amount + 1, 'resourceUnits': 'Core-hours'}]}]}]
+    client = XrasApiClient(XrasApiConfig(enabled=True, api_key='test-only'))
+    client._get = lambda path, **_: ([{'resourceId': 4242, 'resourceRepositoryKey': key}]
+                                     if path == '/v1/resources' else family)
+    monkeypatch.setattr(XrasApiClient, 'from_environment', classmethod(lambda cls, *a, **k: client))
+    monkeypatch.setattr(xras_cache, 'cached_resources', lambda compute: compute())
+    baseline = get_baseline('xras_award_audit_fragment_route')
+    with route_count_queries() as stats:
+        response = auth_client.get(f'/allocations/xras_award_audit/{projcode}')
+    assert response.status_code == 200
+    assert 'Amount differs' in response.get_data(as_text=True)
+    assert stats.count <= baseline, (
+        f'Award audit fragment: {stats.count} queries > {baseline} baseline. {stats.summary()}')

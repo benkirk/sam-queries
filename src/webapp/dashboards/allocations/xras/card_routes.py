@@ -6,6 +6,7 @@ Pending Users worklist, and the shared window control). Moved out of
 ``blueprint.py``; the constants and filter/facet helpers live in ``_shared``.
 """
 
+import logging
 from datetime import datetime, timedelta
 
 from flask import render_template, request, url_for
@@ -34,6 +35,10 @@ from sam.queries.xras_activation import (
     get_xras_activity,
     get_xras_pending_recipients,
 )
+from sam.integration.xras_api import XrasApiNotConfigured, XrasSourceUnavailable
+from sam.queries.xras_award_audit import (
+    NoResourceCatalog, audit_awards, award_resource_keys, fetch_award_lines,
+)
 from sam.queries.xras_accounts import (
     assemble_worklist,
     load_pending_worklist_rows,
@@ -51,9 +56,12 @@ from ._shared import (
     _ACTIVITY_WINDOW_PILLS, _XRAS_ACTIVITY_FORM_ID,
     _XRAS_ACTIVITY_TARGET, _XRAS_FORM_ID, _XRAS_FRAGMENT_TARGET,
     _parse_activity_window, _parse_xras_filters,
+    _back_to_detail, _dialog_message, _not_found, _read_client,
 )
 from webapp.utils.faceted_log import build_facet_strip
 from webapp.utils.htmx import read_flag, read_sort, read_tab, sort_rows
+
+logger = logging.getLogger(__name__)
 
 
 #: Pending Users' sortable non-facet columns -> row key. Needs / Role / Source /
@@ -400,3 +408,42 @@ def xras_window_fragment():
         window=window, window_pill_choices=_ACTIVITY_WINDOW_PILLS,
         form_id='xras-window-filters')
 
+
+
+_AUDIT_TITLE = 'Award check unavailable'
+
+
+@bp.route('/xras_award_audit/<path:request_number>')
+@login_required
+# VIEW_XRAS, not the API's VIEW_XRAS_AWARD_AUDIT: this lives on the staff XRAS page, which
+# already requires it. The JSON route keeps its own permission for keys.
+@require_permission(Permission.VIEW_XRAS)
+def xras_award_audit_fragment(request_number: str):
+    """Dialog body: XRAS awarded vs SAM allocated for one request, read live on click."""
+    from sam.integration.xras_api.cache import cached_resources
+
+    try:
+        client = _read_client()
+        lines, complete = fetch_award_lines(client, projcode=request_number,
+                                            include_expired=True)
+        keys = award_resource_keys(cached_resources(client.get_resources))
+    except XrasApiNotConfigured:
+        logger.warning('award audit %s: XRAS API not configured', request_number)
+        return _dialog_message('The XRAS API is not configured on this server, so the '
+                               'award cannot be checked.', title=_AUDIT_TITLE)
+    except NoResourceCatalog as exc:
+        logger.warning('award audit %s: %s', request_number, exc)
+        return _dialog_message('XRAS returned no resource catalog, so its awards cannot be '
+                               'matched to SAM resources.', title=_AUDIT_TITLE)
+    except XrasSourceUnavailable as exc:
+        logger.warning('award audit %s: XRAS not answering: %s', request_number, exc)
+        return _dialog_message('XRAS is not answering, so the award cannot be checked '
+                               'right now.', title=_AUDIT_TITLE)
+    if not lines:
+        return _not_found('Request')
+    audit = audit_awards(db.session, lines, keys, include_expired=True, complete=complete)
+    return render_template('dashboards/allocations/partials/xras_award_audit.html',
+                           audit=audit, request_number=request_number,
+                           rows=audit.mismatches,
+                           approximate=[r for r in audit.rows if 'approximate' in r.issues],
+                           back_url=_back_to_detail(request_number))
