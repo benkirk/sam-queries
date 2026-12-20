@@ -1,7 +1,8 @@
 {% from 'dashboards/fragments/xras_bits.html' import attention, back_link, dialog_title, done_footer, empty_state, outcome, section_label, tag %}
 {#
   XRAS awarded vs SAM allocated for one request, rendered into #xrasModalBody.
-  Context: audit (AwardAudit), rows (its mismatched rows), approximate (rows whose dates are
+  Context: audit (AwardAudit), awards (rows XRAS awarded), rows (the mismatched ones), sam_only,
+  notes (unmatched info rows), approximate (rows whose dates are
   predicted), request_number, back_url. Outages and "no such request" go through
   _shared._dialog_message, never here. No data-bs-toggle on any control (#464).
 #}
@@ -21,14 +22,7 @@
 {% call outcome('warning', 'Incomplete check') %}<p class="mb-0 small text-muted">XRAS has more awards than were read, so the rest were not compared.</p>{% endcall %}
 {% endif %}
 
-{% if not audit.rows %}
-{{ empty_state('XRAS holds no current award for ' ~ request_number ~ ' to compare.') }}
-{% elif not rows %}
-{% if audit.complete %}{% call outcome('success', 'All ' ~ (audit.rows | length | fmt_plural('award')) ~ ' match SAM.') %}{% endcall %}
-{% else %}<p>No mismatches in the awards that were read.</p>{% endif %}
-{% else %}
-{% call outcome('warning', (rows | length | fmt_plural('award')) ~ (' differs' if rows | length == 1 else ' differ') ~ ' from SAM.') %}{% endcall %}
-{{ section_label('XRAS vs SAM') }}
+{% macro award_table(list) %}
 <div class="table-responsive">
 <table class="table table-sm align-middle mb-3">
     <thead>
@@ -39,7 +33,7 @@
         </tr>
     </thead>
     <tbody>
-    {% for r in rows %}
+    {% for r in list %}
         {% set guessed = 'approximate' in r.issues %}
         <tr>
             <td>
@@ -53,6 +47,26 @@
     </tbody>
 </table>
 </div>
+{% endmacro %}
+
+{% set matches = ('The award matches SAM' if awards | length == 1 else 'All ' ~ (awards | length) ~ ' awards match SAM') %}
+{% if not awards %}
+{{ empty_state('XRAS holds no award for ' ~ request_number ~ ' to compare.') }}
+{% elif rows %}
+{% call outcome('warning', (rows | length | fmt_plural('award')) ~ (' differs' if rows | length == 1 else ' differ') ~ ' from SAM.') %}{% endcall %}
+{{ section_label('XRAS vs SAM') }}
+{{ award_table(rows) }}
+{% elif not audit.complete %}
+<p>No mismatches in the awards that were read.</p>
+{% elif sam_only %}
+{% call outcome('warning', matches ~ ', but ' ~ (sam_only | length | fmt_plural('SAM allocation')) ~ (' has' if sam_only | length == 1 else ' have') ~ ' no XRAS award.') %}{% endcall %}
+{% else %}
+{% call outcome('success', matches ~ '.') %}{% endcall %}
+{% endif %}
+
+{% if notes %}
+{{ section_label('Also in SAM') }}
+{{ award_table(notes) }}
 {% endif %}
 
 {% if approximate %}

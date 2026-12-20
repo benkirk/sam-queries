@@ -315,6 +315,6 @@
     },
     "xras_award_audit_fragment_route": {
         "queries": 20,
-        "notes": "measured 17 (2026-12-20, benkirk, MySQL) for one award on one resource: 8 tables. The XRAS read is not SQL"
+        "notes": "measured 17 (2026-12-20, benkirk, MySQL) at both 1 and 3 awards, flat: 8 tables. The XRAS read is not SQL"
     }
 }

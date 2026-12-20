@@ -16,12 +16,16 @@ from flask_login import current_user, login_required
 from sam.core.users import User
 from sam.integration.xras_api.vocabulary import PI_ROLE_TYPE_ID, document_type_label
 from sam.integration.xras_api import (
+    XrasApiNotConfigured,
     XrasSourceUnavailable,
     fos_name_map,
     get_opportunity,
     xras_admin_context_available,
     xras_api_configured,
     xras_write_configured,
+)
+from sam.queries.xras_award_audit import (
+    NoResourceCatalog, audit_awards, award_resource_keys, fetch_award_lines,
 )
 from sam.queries.xras_accounts import is_placeholder, iter_roster_entries, live_actions
 from sam.integration.xras import lookup_request_notes, lookup_request_override
@@ -331,6 +335,54 @@ def xras_request_detail(request_number: str):
         template=_DETAIL_FORM, noun='request',
         not_found=lambda: _not_found('Request'),
         log_label='xras request detail')
+
+
+_AUDIT_TITLE = 'Award check unavailable'
+
+
+@bp.route('/xras_award_audit/<path:request_number>')
+@login_required
+@require_permission(Permission.MANAGE_XRAS)  # as the dialog; VIEW_XRAS_AWARD_AUDIT gates the JSON API
+def xras_award_audit_fragment(request_number: str):
+    """Dialog body: XRAS awarded vs SAM allocated for one request, read live on click."""
+    from sam.integration.xras_api.cache import cached_resources
+
+    log = current_app.logger
+    try:
+        client = _read_client()
+        lines, complete = fetch_award_lines(client, projcode=request_number,
+                                            include_expired=True)
+        keys = award_resource_keys(cached_resources(client.get_resources))
+    except XrasApiNotConfigured:
+        log.warning('award audit %r: XRAS API not configured', request_number)
+        return _dialog_message('The XRAS API is not configured on this server, so the '
+                               'award cannot be checked.', title=_AUDIT_TITLE)
+    except NoResourceCatalog as exc:
+        log.warning('award audit %r: %s', request_number, exc)
+        return _dialog_message('XRAS returned no resource catalog, so its awards cannot be '
+                               'matched to SAM resources.', title=_AUDIT_TITLE)
+    except XrasSourceUnavailable as exc:
+        log.warning('award audit %r: XRAS not answering: %s', request_number, exc)
+        return _dialog_message('XRAS is not answering, so the award cannot be checked '
+                               'right now.', title=_AUDIT_TITLE)
+    if not lines:
+        return _not_found('Request')
+    try:
+        audit = audit_awards(db.session, lines, keys, include_expired=True, complete=complete)
+    except Exception:
+        log.exception('award audit %r failed', request_number)
+        return _dialog_message('The award check failed. The error is in the server log.',
+                               title=_AUDIT_TITLE, variant='danger')
+    awards = [r for r in audit.rows if r.xras_resource]
+    return render_template('dashboards/allocations/partials/xras_award_audit.html',
+                           audit=audit, request_number=request_number, awards=awards,
+                           rows=audit.mismatches,
+                           sam_only=[r for r in audit.rows if 'sam_only' in r.issues],
+                           notes=[r for r in audit.rows if not r.mismatched and any(
+                               k in r.issues for k in ('sam_only', 'project_inactive',
+                                                       'renamed_pending'))],
+                           approximate=[r for r in audit.rows if 'approximate' in r.issues],
+                           back_url=_back_to_detail(request_number))
 
 
 def _find_document(lines, action_id, document_id):
