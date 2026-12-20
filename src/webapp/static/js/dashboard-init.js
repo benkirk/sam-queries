@@ -13,20 +13,37 @@
 (function () {
     'use strict';
 
-    /* A tab strip that overflows opens with its active tab in view: scrollLeft only, so the
-     * page does not jump (scrollIntoView would move it too). Waits for the web fonts, which
-     * change the strip's width. */
-    function revealActiveTabs() {
-        document.querySelectorAll('.nav-tabs, .nav-pills').forEach(function (strip) {
-            var active = strip.querySelector('.nav-link.active');
-            if (!active || strip.scrollWidth <= strip.clientWidth) { return; }
-            var s = strip.getBoundingClientRect(), a = active.getBoundingClientRect();
-            if (a.right > s.right || a.left < s.left) {
-                strip.scrollLeft += a.left - s.left - (strip.clientWidth - a.width) / 2;
+    /* A tab strip that overflows is marked (data-overflows, which draws its fade) and opens with
+     * its active tab in view: scrollLeft only, so the page does not jump. Reads all strips, then
+     * writes. Re-runs on resize and on htmx swaps; first waits for the web fonts, which change
+     * the strip's width. */
+    function markTabStrips(root, reveal) {
+        var strips = Array.prototype.slice.call(
+            (root || document).querySelectorAll('.nav-tabs, .nav-pills'));
+        var plan = strips.map(function (strip) {
+            var over = strip.scrollWidth > strip.clientWidth;
+            var active = over && strip.querySelector('.nav-link.active');
+            var shift = 0;
+            if (active && reveal) {
+                var s = strip.getBoundingClientRect(), a = active.getBoundingClientRect();
+                if (a.right > s.right || a.left < s.left) {
+                    shift = a.left - s.left - (strip.clientWidth - a.width) / 2;
+                }
             }
+            return {strip: strip, over: over, shift: shift};
+        });
+        plan.forEach(function (p) {
+            p.strip.toggleAttribute('data-overflows', p.over);
+            if (p.shift) { p.strip.scrollLeft += p.shift; }
         });
     }
-    (document.fonts ? document.fonts.ready : Promise.resolve()).then(revealActiveTabs);
+    (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () {
+        markTabStrips(document, true);
+    });
+    window.addEventListener('resize', function () { markTabStrips(document, false); });
+    document.body.addEventListener('htmx:afterSwap', function (e) {
+        markTabStrips(e.detail.target, true);
+    });
 
     /* ================= Allocations dashboard ================= */
 

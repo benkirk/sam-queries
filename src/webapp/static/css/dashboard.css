@@ -491,14 +491,14 @@ body {
     }
 }
 
-/* Below xl (phones, tablets and small desktops: the widest data tables exceed even
-   a 1024px viewport): any table not already inside a .table-responsive scroller
+/* Below lg (phones AND portrait tablets — the widest data tables exceed even
+   an iPad's 820px): any table not already inside a .table-responsive scroller
    gets its own horizontal scrollbox instead of widening the document. The
    child-combinator guard leaves deliberately-wrapped tables (allocations
    summary, admin access-grid with its sticky column) untouched. Known
    tradeoff of display:block — a table narrower than the screen no longer
    stretches to full width. */
-@media (max-width: 1199.98px) {
+@media (max-width: 991.98px) {
     .main-content :not(.table-responsive) > table.table {
         display: block;
         overflow-x: auto;
@@ -1333,8 +1333,11 @@ h6, .h6 { font-size: 0.875rem; line-height: 1.35;     font-weight: var(--font-we
     flex-wrap: nowrap;
     overflow-x: auto;
     overflow-y: hidden;
-    /* The right-edge fade says "more tabs off-screen" at every width a strip can overflow;
-       2.5rem is narrow enough not to obscure a strip that fits exactly. */
+}
+
+/* dashboard-init.js marks a strip that overflows; the right-edge fade says "more tabs off-screen"
+   and must not clip the last tab of a strip that fits. */
+.nav-tabs[data-overflows] {
     mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
     -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
 }

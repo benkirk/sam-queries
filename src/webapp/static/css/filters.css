@@ -72,6 +72,7 @@
    (a percentage cannot, since a flex item's parent is its own width). */
 .filter-search {
     width: min(24rem, 100vw - 4rem);
+    max-width: 100%;
 }
 
 /* The icon is a hint, not a control: it joins the input's own border and
