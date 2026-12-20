@@ -53,10 +53,10 @@ def _problems(page, route, width):
     else:
         page.click('#menuIcon')
         try:
-            page.wait_for_selector('#mobileNav.show a.mobile-nav-link',
+            page.wait_for_selector('#mobileNav.show .accordion-button',
                                    state='visible', timeout=5_000)
         except Exception:
-            found.append(f'{route}: the menu drawer opened with no reachable link')
+            found.append(f'{route}: the menu drawer opened with no section button')
         else:
             page.click('#mobileNav .btn-close')
             page.wait_for_selector('#mobileNav.show', state='detached', timeout=5_000)
