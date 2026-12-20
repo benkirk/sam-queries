@@ -385,6 +385,8 @@ def _parse_action(raw_payload):
     try:
         action = XrasActionSchema().load(parsed)
     except ValidationError as exc:
+        # XRAS never retries a refused post (a person re-pushes it), so 422, not 500;
+        # see docs/plans/XRAS_INGEST_IMPROVEMENTS.md § 2.6.
         return None, {'status': 'failed', 'http_status': 422,
                       'error_messages': flatten_errors(exc.messages),
                       'action_type': parsed.get('actionType'),
