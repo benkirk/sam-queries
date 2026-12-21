@@ -155,6 +155,8 @@ def fold_awards(lines: Sequence[Mapping[str, Any]]) -> List[Award]:
         if kind in _DATING:
             # Extension walks every account, not resources[] (handlers/extension.py).
             for award in awards.values():
+                # A rejected Extension's end still lands here, so a later Renewal's overlap
+                # check can use an end SAM never took.
                 award.end = end or award.end
                 # Extension writes its end onto the latest allocation; Date Adjustment
                 # is not serviced.
@@ -189,8 +191,9 @@ def fold_awards(lines: Sequence[Mapping[str, Any]]) -> List[Award]:
                     award = awards[rid] = Award(projcode, rid, resource_label(line, rid),
                                                 units=line.get('resourceUnits') or '',
                                                 amount=amount, begin=begin, end=end,
-                                                approximate=bool(award and not (
-                                                    award.begin_known and award.end_known)))
+                                                approximate=bool(award and (
+                                                    not (award.begin_known and award.end_known)
+                                                    or 'Date Adjustment' in award.action_types)))
             elif kind in _INCREMENT:
                 if award is None:
                     # Only when SAM holds no allocation (latest_allocation is None), which the fold

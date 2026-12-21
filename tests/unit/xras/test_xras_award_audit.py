@@ -139,16 +139,21 @@ class TestFold:
             _action(1, 'Supplement', [(RID, 250.0, 'Approved')], '2026-03-01', '2026-12-31'),
             _action(2, 'Renewal', [(RID, 300.0, 'Approved')], '2026-06-01', '2027-06-30'))])
         assert (award.shown_begin, award.shown_end) == (None, date(2027, 6, 30))
-        assert award.amount == 550.0
+        assert award.amount == 550.0 and award.approximate is True
 
-    def test_a_renewal_after_a_transfer_or_date_adjustment_is_exact(self):
-        for middle in (_action(2, 'Transfer', [(RID, 50.0, 'Approved')]),
-                       _action(2, 'Date Adjustment', begin='2024-02-01', end='2024-12-31')):
-            [award] = fold_awards([_line('UXYZ0001',
-                _action(1, 'New', [(RID, 1000.0, 'Approved')], '2024-01-01', '2024-12-31'),
-                middle,
-                _action(3, 'Renewal', [(RID, 300.0, 'Approved')], '2026-01-01', '2026-12-31'))])
-            assert award.amount == 300.0 and award.approximate is False
+    def test_a_renewal_after_a_transfer_is_exact(self):
+        [award] = fold_awards([_line('UXYZ0001',
+            _action(1, 'New', [(RID, 1000.0, 'Approved')], '2024-01-01', '2024-12-31'),
+            _action(2, 'Transfer', [(RID, 50.0, 'Approved')]),
+            _action(3, 'Renewal', [(RID, 300.0, 'Approved')], '2026-01-01', '2026-12-31'))])
+        assert award.amount == 300.0 and award.approximate is False
+
+    def test_a_renewal_after_a_date_adjustment_stays_approximate(self):
+        [award] = fold_awards([_line('UXYZ0001',
+            _action(1, 'New', [(RID, 1000.0, 'Approved')], '2024-01-01', '2026-06-30'),
+            _action(2, 'Date Adjustment', begin='2024-01-01', end='2025-06-30'),
+            _action(3, 'Renewal', [(RID, 300.0, 'Approved')], '2026-01-01', '2026-12-31'))])
+        assert award.amount == 300.0 and award.approximate is True
 
     def test_a_supplement_on_a_held_award_stays_exact(self):
         [award] = fold_awards([_line('UXYZ0001',

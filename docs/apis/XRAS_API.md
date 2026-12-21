@@ -98,10 +98,10 @@ created. The handler dates that last kind from the day it runs, so its `xras_beg
 `xras_end` are `null` and the begin and end are not compared. A later Extension that SAM
 accepts writes its end onto the allocation, so from then on `xras_end` is set and compared and
 the begin stays `null`. A Renewal after such an award stays `approximate`, and its mismatch
-kinds may be artifacts of the guess; a Transfer or Date Adjustment does not change how a later
-Renewal lands. An Extension SAM rejects, because its end is earlier than an allocation's own or
+kinds may be artifacts of the guess; a Transfer does not change how a later Renewal lands, but a
+Date Adjustment does, so a Renewal after one stays `approximate`. An Extension SAM rejects, because its end is earlier than an allocation's own or
 `widening_conflicts` objects, aborts the whole action: no account's allocation is extended, so
-every award in the family also shows `end_differs`. Date Adjustment is not serviced and changes
+the family's matched awards show `end_differs`. Date Adjustment is not serviced and changes
 neither.
 A created award whose action window has expired drops out of scope by default, and its live SAM
 allocation then shows as `sam_only`.
