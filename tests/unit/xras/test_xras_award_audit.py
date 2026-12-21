@@ -13,7 +13,7 @@ from factories import (make_account, make_allocation, make_project, make_xras_ac
 
 from cli.cmds.admin import cli
 from cli.core.utils import EXIT_ERROR, EXIT_NOT_FOUND, EXIT_SUCCESS
-from sam.queries.xras_award_audit import (PAGE_SIZE, audit_awards, fetch_award_lines,
+from sam.queries.xras_award_audit import (MAX_PAGES, PAGE_SIZE, audit_awards, fetch_award_lines,
                                           fold_awards)
 
 TODAY = date(2026, 11, 19)
@@ -98,6 +98,75 @@ class TestFold:
             1, 'New', [(RID, 10.0, 'Approved')], '2026-01-01', '2026-12-31'), deleted)])
         assert award.amount == 10.0
         assert fold_awards([dict(_line('UXYZ0001'), isDeleted=True)]) == []
+
+    @pytest.mark.parametrize('kind', ['Supplement', 'Adjustment'])
+    def test_an_increment_that_creates_the_award_has_no_predictable_dates(self, kind):
+        [award] = fold_awards([_line('UXYZ0001', _action(
+            1, kind, [(RID, 250.0, 'Approved')], '2026-03-01', '2027-02-28'))])
+        assert (award.shown_begin, award.shown_end, award.approximate) == (None, None, True)
+        assert (award.begin, award.end) == (date(2026, 3, 1), date(2027, 2, 28))
+
+    def test_an_extension_gives_a_created_award_a_known_end_but_not_a_begin(self):
+        [award] = fold_awards([_line('UXYZ0001',
+            _action(1, 'Supplement', [(RID, 250.0, 'Approved')], '2026-03-01', '2026-12-31'),
+            _action(2, 'Extension', end='2027-06-30'))])
+        assert (award.shown_begin, award.shown_end) == (None, date(2027, 6, 30))
+        assert award.approximate is True
+
+    def test_an_adjustment_created_award_stays_unknown_through_dating_only_actions(self):
+        [award] = fold_awards([_line('UXYZ0001',
+            _action(1, 'Adjustment', [(RID, 250.0, 'Approved')], '2026-03-01', '2026-12-31'),
+            _action(2, 'Date Adjustment', begin='2026-02-01', end='2027-01-31'))])
+        assert (award.shown_begin, award.shown_end) == (None, None)
+        assert (award.begin, award.end) == (date(2026, 2, 1), date(2027, 1, 31))
+        [award] = fold_awards([_line('UXYZ0001',
+            _action(1, 'Adjustment', [(RID, 250.0, 'Approved')], '2026-03-01', '2026-12-31'),
+            _action(2, 'Date Adjustment', begin='2026-02-01', end='2027-01-31'),
+            _action(3, 'Extension', end='2027-09-30'))])
+        assert (award.shown_begin, award.shown_end) == (None, date(2027, 9, 30))
+
+    def test_a_disjoint_renewal_after_a_created_award_opens_a_new_period(self):
+        [award] = fold_awards([
+            _line('UXYZ0001', _action(1, 'Supplement', [(RID, 250.0, 'Approved')],
+                                      '2024-03-01', '2024-12-31')),
+            _line('UXYZ0001', _action(9, 'Renewal', [(RID, 300.0, 'Approved')],
+                                      '2026-01-01', '2026-12-31'), request_id=2)])
+        assert award.amount == 300.0 and award.shown_begin == date(2026, 1, 1)
+        assert award.approximate is True
+
+    def test_an_overlapping_renewal_gives_a_created_award_a_known_end_not_a_begin(self):
+        [award] = fold_awards([_line('UXYZ0001',
+            _action(1, 'Supplement', [(RID, 250.0, 'Approved')], '2026-03-01', '2026-12-31'),
+            _action(2, 'Renewal', [(RID, 300.0, 'Approved')], '2026-06-01', '2027-06-30'))])
+        assert (award.shown_begin, award.shown_end) == (None, date(2027, 6, 30))
+        assert award.amount == 550.0 and award.approximate is True
+
+    def test_a_renewal_after_a_transfer_is_exact(self):
+        [award] = fold_awards([_line('UXYZ0001',
+            _action(1, 'New', [(RID, 1000.0, 'Approved')], '2024-01-01', '2024-12-31'),
+            _action(2, 'Transfer', [(RID, 50.0, 'Approved')]),
+            _action(3, 'Renewal', [(RID, 300.0, 'Approved')], '2026-01-01', '2026-12-31'))])
+        assert award.amount == 300.0 and award.approximate is False
+
+    def test_a_renewal_after_a_date_adjustment_stays_approximate(self):
+        [award] = fold_awards([_line('UXYZ0001',
+            _action(1, 'New', [(RID, 1000.0, 'Approved')], '2024-01-01', '2026-06-30'),
+            _action(2, 'Date Adjustment', begin='2024-01-01', end='2025-06-30'),
+            _action(3, 'Renewal', [(RID, 300.0, 'Approved')], '2026-01-01', '2026-12-31'))])
+        assert award.amount == 300.0 and award.approximate is True
+
+    def test_a_supplement_on_a_held_award_stays_exact(self):
+        [award] = fold_awards([_line('UXYZ0001',
+            _action(1, 'New', [(RID, 1000.0, 'Approved')], '2026-01-01', '2026-12-31'),
+            _action(2, 'Supplement', [(RID, 250.0, 'Approved')]))])
+        assert award.approximate is False
+
+    def test_a_date_adjustment_marks_the_award_approximate(self):
+        [award] = fold_awards([_line('UXYZ0001',
+            _action(1, 'New', [(RID, 1000.0, 'Approved')], '2026-01-01', '2026-12-31'),
+            _action(2, 'Date Adjustment', begin='2026-02-01', end='2027-01-31'))])
+        assert award.approximate is True
+        assert (award.begin, award.end) == (date(2026, 2, 1), date(2027, 1, 31))
 
 
 @pytest.fixture
@@ -201,6 +270,68 @@ class TestAudit:
         [row] = _audit(session, [_new(project.projcode)], keys).rows
         assert row.issues == []
 
+    def test_a_supplement_created_allocation_begun_today_is_not_a_begin_mismatch(
+            self, session, mapped):
+        resource, keys = mapped
+        project = make_project(session)
+        _held(session, project, resource, amount=250.0, start=datetime(2026, 11, 19),
+              end=datetime(2027, 6, 30))
+        lines = [_line(project.projcode, _action(
+            1, 'Supplement', [(RID, 250.0, 'Approved')], '2026-03-01', '2027-02-28'))]
+        [row] = _audit(session, lines, keys).rows
+        assert row.issues == ['approximate']
+
+    def test_an_expired_supplement_only_award_is_out_of_scope_by_default(self, session, mapped):
+        resource, keys = mapped
+        project = make_project(session)
+        _held(session, project, resource, start=datetime(2026, 1, 1), end=datetime(2026, 12, 31))
+        lines = [_line(project.projcode, _action(
+            1, 'Supplement', [(RID, 250.0, 'Approved')], '2019-03-01', '2019-12-31'))]
+        audit = _audit(session, lines, keys)
+        assert audit.rows == []
+        [row] = _audit(session, lines, keys, include_expired=True).rows
+        assert row.xras_begin is None and row.xras_end is None
+        assert row.allocation_id is None and 'allocation_missing' in row.issues
+
+    def test_a_supplement_then_extension_pairs_with_the_current_allocation(self, session, mapped):
+        resource, keys = mapped
+        project = make_project(session)
+        account = make_account(session, project=project, resource=resource)
+        make_allocation(session, account=account, amount=1.0, start_date=datetime(2019, 1, 1),
+                        end_date=datetime(2026, 2, 28))
+        current = make_allocation(session, account=account, amount=250.0,
+                                  start_date=datetime(2026, 11, 19), end_date=datetime(2027, 6, 30))
+        lines = [_line(project.projcode,
+                       _action(1, 'Supplement', [(RID, 250.0, 'Approved')],
+                               '2026-03-01', '2026-12-31'),
+                       _action(2, 'Extension', end='2027-06-30'))]
+        [row] = _audit(session, lines, keys).rows
+        assert row.allocation_id == current.allocation_id and row.issues == ['approximate']
+
+    def test_a_rejected_extension_shows_end_differs(self, session, mapped):
+        resource, keys = mapped
+        project = make_project(session)
+        _held(session, project, resource, end=datetime(2026, 12, 31))
+        lines = [_line(project.projcode,
+                       _action(1, 'New', [(RID, 1000.0, 'Approved')], '2026-01-01', '2026-12-31'),
+                       _action(2, 'Extension', end='2027-06-30'))]
+        [row] = _audit(session, lines, keys).rows
+        assert row.xras_end == date(2027, 6, 30) and row.sam_end == date(2026, 12, 31)
+        assert row.issues == ['end_differs']
+
+    def test_a_supplement_then_a_disjoint_renewal_replaces_the_amount(self, session, mapped):
+        resource, keys = mapped
+        project = make_project(session)
+        _held(session, project, resource, amount=300.0, start=datetime(2026, 1, 1),
+              end=datetime(2026, 12, 31))
+        lines = [_line(project.projcode,
+                       _action(1, 'Supplement', [(RID, 250.0, 'Approved')],
+                               '2024-03-01', '2024-12-31'),
+                       _action(2, 'Renewal', [(RID, 300.0, 'Approved')],
+                               '2026-01-01', '2026-12-31'))]
+        [row] = _audit(session, lines, keys).rows
+        assert row.xras_amount == 300.0 and row.issues == ['approximate']
+
     def test_the_envelope(self, session, mapped):
         resource, keys = mapped
         project = make_project(session)
@@ -225,6 +356,19 @@ class TestFetch:
         lines, complete = fetch_award_lines(client, max_pages=1)
         assert len(lines) == PAGE_SIZE and complete is False
         assert client.iter_request_pages.call_args.kwargs['active'] is True
+
+    def test_the_default_cap_is_25_pages_of_200(self):
+        client = MagicMock()
+        client.iter_request_pages.return_value = iter(
+            [[{'requestId': i} for i in range(PAGE_SIZE)] for _ in range(MAX_PAGES)])
+        lines, complete = fetch_award_lines(client)
+        kwargs = client.iter_request_pages.call_args.kwargs
+        assert (kwargs['page_size'], kwargs['max_pages']) == (200, 25)
+        assert len(lines) == 25 * 200 and complete is False
+
+    def test_a_trailing_empty_page_at_the_cap_is_complete(self):
+        assert fetch_award_lines(MagicMock(iter_request_pages=MagicMock(
+            return_value=iter([[{'requestId': 1}] * PAGE_SIZE] * 24 + [[]]))))[1] is True
 
     def test_a_short_last_page_is_complete(self):
         client = MagicMock()

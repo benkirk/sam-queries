@@ -81,6 +81,14 @@
                     write_enabled) }}
 </div>
 
+{# On demand: one uncached XRAS read per click, so never on open and never hx-trigger="load". #}
+<p class="mb-3">
+    <button type="button" class="btn btn-sm btn-outline-secondary" title="Compare this request's XRAS award with SAM's allocations"
+            aria-label="Check award vs SAM"
+            hx-get="{{ url_for('allocations_dashboard.xras_award_audit_fragment', request_number=request_number) }}"
+            hx-target="#xrasModalBody" hx-swap="innerHTML"><i class="fa-solid fa-scale-balanced me-1" aria-hidden="true"></i>Check award vs SAM</button>
+</p>
+
 {% for note in recommender_notes or () %}
 {% include 'dashboards/allocations/partials/_xras_recommender_note.html' %}
 {% endfor %}

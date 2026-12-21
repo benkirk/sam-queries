@@ -1,0 +1,79 @@
+{% from 'dashboards/fragments/xras_bits.html' import attention, back_link, dialog_title, done_footer, empty_state, outcome, section_label, tag %}
+{#
+  XRAS awarded vs SAM allocated for one request, rendered into #xrasModalBody.
+  Context: audit (AwardAudit), awards (rows XRAS awarded), rows (the mismatched ones), sam_only,
+  notes (unmatched info rows), approximate (rows whose dates are
+  predicted), request_number, back_url. Outages and "no such request" go through
+  _shared._dialog_message, never here. No data-bs-toggle on any control (#464).
+#}
+{% set labels = {
+    'project_missing': 'No SAM project', 'resource_unmapped': 'Resource not mapped',
+    'allocation_missing': 'No SAM allocation', 'amount_differs': 'Amount differs',
+    'begin_differs': 'Begin differs', 'end_differs': 'End differs'} %}
+{% macro span(begin, end, guessed) -%}
+{%- if begin is none and end is none %}—{% else %}{{ begin | fmt_date }}<span class="d-block">– {{ end | fmt_date }}</span>{% endif %}
+{%- if guessed and (begin is none or end is none) %} {{ tag('approximate', title='The date is decided when SAM creates the allocation, so XRAS has none to compare') }}{% endif %}
+{%- endmacro %}
+
+{{ dialog_title('Award vs SAM', 'scale-balanced', meta=request_number) }}
+{{ back_link(back_url, request_number) }}
+
+{% if not audit.complete %}
+{% call outcome('warning', 'Incomplete check') %}<p class="mb-0 small text-muted">XRAS has more awards than were read, so the rest were not compared.</p>{% endcall %}
+{% endif %}
+
+{% macro award_table(list) %}
+<div class="table-responsive">
+<table class="table table-sm align-middle mb-3">
+    <thead>
+        <tr>
+            <th>Resource</th>
+            <th class="col-num">XRAS</th>
+            <th class="col-num">SAM</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for r in list %}
+        {% set guessed = 'approximate' in r.issues %}
+        <tr>
+            <td>
+                {{ r.sam_resource or r.xras_resource }}{% if r.units %}<span class="text-muted small d-block">{{ r.units }}</span>{% endif %}
+                <div>{% for kind in r.issues %}{{ attention(labels[kind]) if kind in labels else tag(kind | replace('_', ' ')) }} {% endfor %}</div>
+            </td>
+            <td class="col-num">{{ r.xras_amount | fmt_number(raw=True) }}<span class="d-block small text-muted">{{ span(r.xras_begin, r.xras_end, guessed) }}</span></td>
+            <td class="col-num">{{ r.sam_amount | fmt_number(raw=True) }}<span class="d-block small text-muted">{{ span(r.sam_begin, r.sam_end, false) }}</span></td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% endmacro %}
+
+{% set matches = ('The award matches SAM' if awards | length == 1 else 'All ' ~ (awards | length) ~ ' awards match SAM') %}
+{% if not awards and audit.retired_skipped %}
+{{ empty_state('Retired resources were skipped, and XRAS holds no other award for ' ~ request_number ~ ' to compare.') }}
+{% elif not awards %}
+{{ empty_state('XRAS holds no award for ' ~ request_number ~ ' to compare.') }}
+{% elif rows %}
+{% call outcome('warning', (rows | length | fmt_plural('award')) ~ (' differs' if rows | length == 1 else ' differ') ~ ' from SAM.') %}{% endcall %}
+{{ section_label('XRAS vs SAM') }}
+{{ award_table(rows) }}
+{% elif not audit.complete %}
+<p>No mismatches in the awards that were read.</p>
+{% elif sam_only %}
+{% call outcome('warning', matches ~ ', but ' ~ (sam_only | length | fmt_plural('SAM allocation')) ~ (' has' if sam_only | length == 1 else ' have') ~ ' no XRAS award.') %}{% endcall %}
+{% else %}
+{% call outcome('success', matches ~ '.') %}{% endcall %}
+{% endif %}
+
+{% if notes %}
+{{ section_label('Notes') }}
+{{ award_table(notes) }}
+{% endif %}
+
+{% if approximate %}
+<p class="small text-muted">{{ approximate | length | fmt_plural('award') }} {{ 'is' if approximate | length == 1 else 'are' }} approximate: dates are predicted, or
+    decided when SAM creates the allocation, so a date difference there can be expected.</p>
+{% endif %}
+
+{{ done_footer('Close') }}
