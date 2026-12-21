@@ -156,7 +156,8 @@ def fold_awards(lines: Sequence[Mapping[str, Any]]) -> List[Award]:
             # Extension walks every account, not resources[] (handlers/extension.py).
             for award in awards.values():
                 award.end = end or award.end
-                # Extension writes its end onto the latest allocation; Date Adjustment is not serviced.
+                # Extension writes its end onto the latest allocation; Date Adjustment
+                # is not serviced.
                 award.end_known |= bool(end) and kind == 'Extension'
                 if kind == 'Date Adjustment':
                     award.begin = begin or award.begin
@@ -188,7 +189,8 @@ def fold_awards(lines: Sequence[Mapping[str, Any]]) -> List[Award]:
                     award = awards[rid] = Award(projcode, rid, resource_label(line, rid),
                                                 units=line.get('resourceUnits') or '',
                                                 amount=amount, begin=begin, end=end,
-                                                approximate=bool(award and award.approximate))
+                                                approximate=bool(award and not (
+                                                    award.begin_known and award.end_known)))
             elif kind in _INCREMENT:
                 if award is None:
                     # Only when SAM holds no allocation (latest_allocation is None), which the fold
