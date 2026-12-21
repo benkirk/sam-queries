@@ -90,8 +90,21 @@ A projcode SAM knows but XRAS does not answers 200 with `checked: 0`.
 Mismatch kinds: `project_missing`, `resource_unmapped`, `allocation_missing`, `amount_differs`
 (more than 0.01 apart), `begin_differs` (after the commission-date clamp), `end_differs`.
 Context kinds, not a mismatch by themselves: `renamed_pending`, `project_inactive`,
-`approximate` (a Transfer was folded in), `sam_only` (a SAM allocation live today on an
+`approximate` (the fold is a best guess), `sam_only` (a SAM allocation live today on an
 XRAS-mapped resource that no award names).
+
+`approximate` marks a Transfer, a Date Adjustment, or an award a Supplement or Adjustment
+created. The handler dates that last kind from the day it runs, so its `xras_begin` and
+`xras_end` are `null` and the begin and end are not compared. A later Extension that SAM
+accepts writes its end onto the allocation, so from then on `xras_end` is set and compared and
+the begin stays `null`. A Renewal after such an award stays `approximate`, and its mismatch
+kinds may be artifacts of the guess; a Transfer does not change how a later Renewal lands, but a
+Date Adjustment does, so a Renewal after one stays `approximate`. An Extension SAM rejects, because its end is earlier than an allocation's own or
+`widening_conflicts` objects, aborts the whole action: no account's allocation is extended, so
+the family's matched awards show `end_differs`. Date Adjustment is not serviced and changes
+neither.
+A created award whose action window has expired drops out of scope by default, and its live SAM
+allocation then shows as `sam_only`.
 
 Adding a field is additive; renaming or removing one is a contract change for the recommender.
 `tests/api/test_xras_award_audit_api.py` pins the schema to `AwardAudit.to_dict()`.
