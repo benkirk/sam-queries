@@ -109,6 +109,51 @@ def test_a_tab_strip_is_marked_and_in_view_only_when_it_overflows(page, width):
     }""")
     assert box['over'] == box['marked'], box
     assert box['left'] >= -1 and box['right'] >= -1, box
+    if box['over']:
+        assert _fade_at_ends(page, '.nav-tabs') == ('set', 'none')
+
+
+_FADE_AT_ENDS = """(sel) => {
+  const s = document.querySelector(sel);
+  const mask = () => getComputedStyle(s).maskImage;
+  s.scrollLeft = 0;
+  return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const start = mask();
+    s.scrollLeft = s.scrollWidth;
+    requestAnimationFrame(() => requestAnimationFrame(() => r([start, mask()])));
+  })));
+}"""
+
+# A strip scrolled fully right has nothing beyond it, so the fade must not cover its last tab.
+def _fade_at_ends(page, sel):
+    start, end = page.evaluate(_FADE_AT_ENDS, sel)
+    return ('set' if start != 'none' else 'none'), end
+
+
+_HIDDEN_STRIP = """() => {
+  const host = document.createElement('div');
+  host.innerHTML = '<div class="tab-pane" id="e2e-hidden" style="display:none;width:300px">' +
+    '<ul class="nav nav-tabs" id="e2e-strip" style="flex-wrap:nowrap;overflow-x:auto">' +
+    Array.from({length: 12}, (_, i) => '<li class="nav-item"><a class="nav-link' + (i ? '' : ' active') +
+      '" href="#">Long tab label ' + i + '</a></li>').join('') + '</ul></div>' +
+    '<button id="e2e-open" data-bs-toggle="collapse" data-bs-target="#e2e-hidden"></button>';
+  document.querySelector('main, .main-content, body').appendChild(host);
+}"""
+
+
+def test_a_strip_that_starts_hidden_is_marked_when_it_is_shown(page):
+    page.set_viewport_size({'width': 1024, 'height': 900})
+    page.goto('/admin/facilities')
+    page.wait_for_load_state('networkidle')
+    page.evaluate(_HIDDEN_STRIP)
+    assert page.evaluate("document.querySelector('#e2e-strip').hasAttribute('data-overflows')") is False
+    page.evaluate("""() => {
+      const pane = document.querySelector('#e2e-hidden');
+      pane.classList.add('collapse', 'show'); pane.style.display = '';
+      pane.dispatchEvent(new Event('shown.bs.collapse', {bubbles: true}));
+    }""")
+    assert page.evaluate("document.querySelector('#e2e-strip').hasAttribute('data-overflows')") is True
+    assert _fade_at_ends(page, '#e2e-strip') == ('set', 'none')
 
 
 def test_a_tab_strip_that_fits_keeps_its_last_tab_unfaded(page):

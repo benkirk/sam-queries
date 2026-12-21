@@ -1336,8 +1336,8 @@ h6, .h6 { font-size: 0.875rem; line-height: 1.35;     font-weight: var(--font-we
 }
 
 /* dashboard-init.js marks a strip that overflows; the right-edge fade says "more tabs off-screen"
-   and must not clip the last tab of a strip that fits. */
-.nav-tabs[data-overflows] {
+   and must not clip the last tab of a strip that fits or one scrolled fully right. */
+.nav-tabs[data-overflows]:not([data-at-end]) {
     mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
     -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
 }

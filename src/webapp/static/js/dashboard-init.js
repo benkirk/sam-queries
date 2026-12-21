@@ -13,16 +13,22 @@
 (function () {
     'use strict';
 
-    /* A tab strip that overflows is marked (data-overflows, which draws its fade) and opens with
-     * its active tab in view: scrollLeft only, so the page does not jump. Reads all strips, then
-     * writes. Re-runs on resize and on htmx swaps; first waits for the web fonts, which change
-     * the strip's width. */
+    /* A strip that overflows gets data-overflows (edge fade) and data-at-end at full right scroll. */
+    function markStrip(strip) {
+        var over = strip.scrollWidth > strip.clientWidth;
+        strip.toggleAttribute('data-overflows', over);
+        strip.toggleAttribute('data-at-end',
+            over && strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1);
+    }
     function markTabStrips(root, reveal) {
-        var strips = Array.prototype.slice.call(
-            (root || document).querySelectorAll('.nav-tabs, .nav-pills'));
+        var strips = [];
+        if (root && root.matches && root.matches('.nav-tabs, .nav-pills')) { strips.push(root); }
+        if (root && root.querySelectorAll) {
+            strips = strips.concat(Array.prototype.slice.call(
+                root.querySelectorAll('.nav-tabs, .nav-pills')));
+        }
         var plan = strips.map(function (strip) {
-            var over = strip.scrollWidth > strip.clientWidth;
-            var active = over && strip.querySelector('.nav-link.active');
+            var active = strip.scrollWidth > strip.clientWidth && strip.querySelector('.nav-link.active');
             var shift = 0;
             if (active && reveal) {
                 var s = strip.getBoundingClientRect(), a = active.getBoundingClientRect();
@@ -30,19 +36,39 @@
                     shift = a.left - s.left - (strip.clientWidth - a.width) / 2;
                 }
             }
-            return {strip: strip, over: over, shift: shift};
+            return {strip: strip, shift: shift};
         });
         plan.forEach(function (p) {
-            p.strip.toggleAttribute('data-overflows', p.over);
             if (p.shift) { p.strip.scrollLeft += p.shift; }
+            markStrip(p.strip);
         });
     }
     (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () {
         markTabStrips(document, true);
     });
-    window.addEventListener('resize', function () { markTabStrips(document, false); });
+    var resizeFrame = 0;
+    window.addEventListener('resize', function () {
+        if (resizeFrame) { return; }
+        resizeFrame = requestAnimationFrame(function () {
+            resizeFrame = 0;
+            markTabStrips(document, false);
+        });
+    });
+    document.addEventListener('scroll', function (e) {
+        if (e.target.classList && e.target.matches('.nav-tabs, .nav-pills')) { markStrip(e.target); }
+    }, {capture: true, passive: true});
     document.body.addEventListener('htmx:afterSwap', function (e) {
-        markTabStrips(e.detail.target, true);
+        markTabStrips(e.detail.elt && e.detail.elt.isConnected ? e.detail.elt : e.detail.target, true);
+    });
+    ['shown.bs.tab', 'shown.bs.collapse', 'shown.bs.modal'].forEach(function (name) {
+        document.addEventListener(name, function (e) {
+            var shown = e.target;
+            if (name === 'shown.bs.tab') {
+                var sel = shown.getAttribute('data-bs-target') || shown.getAttribute('href');
+                shown = (sel && sel.charAt(0) === '#' && document.querySelector(sel)) || shown;
+            }
+            markTabStrips(shown, true);
+        });
     });
 
     /* ================= Allocations dashboard ================= */

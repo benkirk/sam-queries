@@ -12,62 +12,62 @@
 
 <div>
     <div class="table-responsive">
-    <table class="table table-sm table-hover align-middle mb-0">
-        <thead class="table-subtle">
-            <tr>
-                <th class="col-shrink">{{ sort_link('adjustment_date', 'Date') }}</th>
-                <th class="col-shrink">{{ sort_link('adjustment_type', 'Type') }}</th>
-                <th class="col-shrink">{{ sort_link('projcode', 'Project') }}</th>
-                <th class="col-shrink">{{ sort_link('resource_name', 'Resource') }}</th>
-                <th class="col-num">{{ sort_link('amount', 'Amount', align='text-end') }}</th>
-                <th class="col-shrink">{{ sort_link('username', 'Adjusted by') }}</th>
-                <th>Comment</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for r in rows %}
-            <tr class="cursor-pointer"
-                data-bs-toggle="modal" data-bs-target="#auditDetailsModal"
-                hx-get="{{ url_for('allocations_dashboard.adjustment_details', adjustment_id=r.adjustment_id) }}"
-                hx-target="#auditDetailsModalBody"
-                hx-swap="innerHTML">
-                <td class="text-nowrap">{{ r.adjustment_date | fmt_date }}</td>
-                <td>
-                    <span class="badge bg-secondary">{{ r.adjustment_type }}</span>
-                </td>
-                <td>
-                    {{ project_link(r.projcode, can_view_projects, stop_propagation=True) }}
-                </td>
-                <td class="text-nowrap"
-                    title="{{ r.resource_name or '' }}">
-                    {{ r.resource_name or '—' }}
-                </td>
-                <td class="col-num">
-                    {% if r.amount is not none %}
-                        {% set cls = 'text-success' if r.amount > 0 else ('text-danger' if r.amount < 0 else '') %}
-                        <span class="{{ cls }}">{{ r.amount | fmt_number }}</span>
-                    {% else %}
-                        <span class="text-muted">—</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {{ user_link(r.username, can_view_users, stop_propagation=True) }}
-                </td>
-                <td class="small text-muted cell-truncate"
-                    title="{{ r.comment or '' }}">
-                    {{ r.comment or '' }}
-                </td>
-            </tr>
-            {% else %}
-            <tr>
-                <td colspan="7" class="text-center text-muted py-4">
-                    <i class="fa-solid fa-inbox"></i>
-                    No adjustments match the current filter.
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-subtle">
+                <tr>
+                    <th class="col-shrink">{{ sort_link('adjustment_date', 'Date') }}</th>
+                    <th class="col-shrink">{{ sort_link('adjustment_type', 'Type') }}</th>
+                    <th class="col-shrink">{{ sort_link('projcode', 'Project') }}</th>
+                    <th class="col-shrink">{{ sort_link('resource_name', 'Resource') }}</th>
+                    <th class="col-num">{{ sort_link('amount', 'Amount', align='text-end') }}</th>
+                    <th class="col-shrink">{{ sort_link('username', 'Adjusted by') }}</th>
+                    <th>Comment</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in rows %}
+                <tr class="cursor-pointer"
+                    data-bs-toggle="modal" data-bs-target="#auditDetailsModal"
+                    hx-get="{{ url_for('allocations_dashboard.adjustment_details', adjustment_id=r.adjustment_id) }}"
+                    hx-target="#auditDetailsModalBody"
+                    hx-swap="innerHTML">
+                    <td class="text-nowrap">{{ r.adjustment_date | fmt_date }}</td>
+                    <td>
+                        <span class="badge bg-secondary">{{ r.adjustment_type }}</span>
+                    </td>
+                    <td>
+                        {{ project_link(r.projcode, can_view_projects, stop_propagation=True) }}
+                    </td>
+                    <td class="text-nowrap"
+                        title="{{ r.resource_name or '' }}">
+                        {{ r.resource_name or '—' }}
+                    </td>
+                    <td class="col-num">
+                        {% if r.amount is not none %}
+                            {% set cls = 'text-success' if r.amount > 0 else ('text-danger' if r.amount < 0 else '') %}
+                            <span class="{{ cls }}">{{ r.amount | fmt_number }}</span>
+                        {% else %}
+                            <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {{ user_link(r.username, can_view_users, stop_propagation=True) }}
+                    </td>
+                    <td class="small text-muted cell-truncate"
+                        title="{{ r.comment or '' }}">
+                        {{ r.comment or '' }}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-4">
+                        <i class="fa-solid fa-inbox"></i>
+                        No adjustments match the current filter.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
 
     {{ pagination(page, total, fragment_url, target_id, form_id, sort) }}
