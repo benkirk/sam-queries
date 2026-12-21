@@ -288,3 +288,56 @@ def test_by_blocker_times_a_blocker_its_episode_hides(session):
     assert person['blockers_cleared'] >= 1 and person['blocker_a']['n'] >= 1
     assert person['sources'].get('users.creation_time', 0) >= 1
     assert person['blockers'] >= person['blockers_cleared']
+
+
+def _contract_statements(session, **kw):
+    from sqlalchemy import event
+    seen = []
+    engine = session.get_bind()
+
+    def spy(conn, cursor, statement, *a):
+        if 'FROM contract ' in statement or 'FROM contract\n' in statement:
+            seen.append(statement)
+    event.listen(engine, 'before_cursor_execute', spy)
+    try:
+        rw.repost_wait_episodes(session, since=SINCE, until=UNTIL, **kw)
+    finally:
+        event.remove(engine, 'before_cursor_execute', spy)
+    return seen
+
+
+def _refuse_grant(session, grant, core='1'):
+    r = rid()
+    post(session, h(0), 'failed', request_id=r, action_id=r,
+         errors_=[errors.cannot_find_contract(grant, core)])
+    return r
+
+
+def test_contract_lookups_do_not_grow_with_distinct_grants(session):
+    for _ in range(8):
+        _refuse_grant(session, next_seq('NOPE-'))
+    assert len(_contract_statements(session, scan_contracts=False)) <= 2
+
+
+def test_a_batched_exact_or_spaced_number_still_clears(session):
+    exact, spaced = next_seq('EXA-'), next_seq('SPC-')
+    r1, r2 = _refuse_grant(session, exact), _refuse_grant(session, spaced)
+    make_contract(session, contract_number=exact).creation_time = h(5)
+    make_contract(session, contract_number=spaced[:3] + ' ' + spaced[3:]).creation_time = h(6)
+    session.flush()
+    for kw in ({}, {'scan_contracts': False}):
+        got = {e.request_id: e.cleared_at for e in rw.repost_wait_episodes(
+            session, since=SINCE, until=UNTIL, **kw)}
+        assert (got[r1], got[r2]) == (h(5), h(6))
+
+
+def test_the_core_suffix_scan_runs_by_default_and_can_be_skipped(session):
+    core = f'{800000 + next_int("repost_core")}'
+    r = _refuse_grant(session, next_seq('GONE-'), core)
+    make_contract(session, contract_number='PLR-' + core).creation_time = h(4)
+    session.flush()
+    default = {e.request_id: e.cleared_at for e in episodes(session)}
+    skipped = {e.request_id: e.cleared_at for e in rw.repost_wait_episodes(
+        session, since=SINCE, until=UNTIL, scan_contracts=False)}
+    assert default[r] == h(4)
+    assert skipped[r] is None

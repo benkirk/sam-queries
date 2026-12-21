@@ -411,22 +411,20 @@ _REPOST_WAIT_ROWS = 25
 @login_required
 @require_permission(Permission.VIEW_XRAS)
 def xras_repost_wait_fragment():
-    """HTMX fragment: how long refused XRAS posts waited for the re-post that applied them.
-
-    A DB-side measurement over ``xras_action_log`` (no XRAS call, so no outage state),
-    read-only and PII-free: blocker kinds only, never the person or institution named.
-    Gated on VIEW_XRAS like the other read cards; first refusals in the shared window.
-    """
+    """HTMX fragment: how long refused XRAS posts waited to be applied (DB only; blocker kinds, never names)."""
     from sam.integration.xras_api import xras_api_configured
 
     window = _parse_activity_window(request.args)
     report = repost_wait_report(
         db.session, since=window['since'] or datetime(1970, 1, 1),
-        until=window['until'] or datetime.now(), include_episodes=True)
+        until=window['until'] or datetime.now(), include_episodes=True, scan_contracts=False)
+    for episode in (*report['episodes'], *report['waiting']['oldest']):
+        episode['blockers'] = [{'kind': b['kind']} for b in episode['blockers']]
     applied = sorted((e for e in report['episodes'] if e['applied_at']),
                      key=lambda e: e['applied_at'], reverse=True)
     return render_template(
         'dashboards/allocations/partials/xras_repost_wait_card.html',
         report=report, applied=applied[:_REPOST_WAIT_ROWS], applied_total=len(applied),
+        all_time=window['since'] is None,
         configured=xras_api_configured(),
     )

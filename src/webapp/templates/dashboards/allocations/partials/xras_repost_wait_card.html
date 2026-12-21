@@ -1,7 +1,7 @@
 {% from 'dashboards/fragments/xras_bits.html' import attention, empty_state, queue_badges, request_link, section_label, tag, type_label with context %}
 {#
   Re-post wait: how long a refused XRAS post waited for the post that applied it.
-  Context: report (sam.queries.xras_repost_wait.repost_wait_report, with episodes),
+  Context: all_time, report (sam.queries.xras_repost_wait.repost_wait_report, with episodes),
   applied (newest first, capped), applied_total, configured.
   Hours throughout; a blocker is shown by kind only, never by who or what it named.
 #}
@@ -10,14 +10,15 @@
     <div class="card-header d-flex align-items-center flex-wrap gap-2">
         <strong>Re-post Wait</strong>
         {{ queue_badges(o.episodes, 'episodes') }}
-        <span class="small text-muted ms-auto">first refusals {{ report.since | fmt_date }} to {{ report.until | fmt_date }}</span>
+        <span class="small text-muted ms-auto">first refusals {{ 'up to' if all_time else (report.since | fmt_date ~ ' to') }} {{ report.until | fmt_date }}</span>
     </div>
 
     {% if not o.episodes %}
     <div class="card-body">
-    {% call empty_state('No refused XRAS posts in this window.') %}
-        This measures posts SAM refused and later applied, from the action log only,
-        so an empty list <strong>does not mean nothing is waiting</strong>. Widen the window.
+    {% call empty_state('No episodes first refused in this window.') %}
+        This reads the action log only and counts episodes by their first refusal, so an
+        empty list <strong>does not mean nothing is waiting</strong>: a request first refused
+        before the window, applied or still waiting, is not here. Widen the window.
     {% endcall %}
     </div>
     {% else %}
@@ -127,7 +128,7 @@
     <div class="card-body pb-0">
         {{ section_label('Oldest still waiting (hours)') }}
         <p class="small text-muted mb-2">
-            {{ w.count | fmt_number }} waiting, median age {{ w.age.median_h | fmt_amount }};
+            Episodes first refused in the window only: {{ w.count | fmt_number }} waiting, median age {{ w.age.median_h | fmt_amount }};
             {{ w.cleared_not_reposted | fmt_number }} cleared in SAM but not re-posted (median {{ w.since_cleared.median_h | fmt_amount }} since).
         </p>
     </div>

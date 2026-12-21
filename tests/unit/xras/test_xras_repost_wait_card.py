@@ -59,7 +59,7 @@ def _report(episodes=(), waiting=()):
 
 
 def _stub(monkeypatch, report, seen=None):
-    def fake(session, *, since, until=None, include_episodes=False):
+    def fake(session, *, since, until=None, include_episodes=False, **_):
         if seen is not None:
             seen.update(since=since, until=until, include_episodes=include_episodes)
         return report
@@ -83,8 +83,11 @@ class TestPage:
         body = auth_client.get('/allocations/xras').get_data(as_text=True)
         assert 'id="alloc-xras-repost-wait"' in body
         assert 'hx-get="/allocations/xras_repost_wait_fragment"' in body
-        assert 'shown.bs.collapse from:#xras-section-repostwait' in body
-        assert 'id="xras-section-repostwait" class="collapse"' in body
+        assert 'hx-trigger="xrasRepostWait"' in body
+        assert 'hx-trigger="shown.bs.collapse' not in body
+        assert 'id="xras-section-repostwait" class="collapse" data-no-persist' in body
+        div = re.search(r'<div id="alloc-xras-repost-wait"[^>]*>', body).group(0)
+        assert 'submit' not in div
 
 
 class TestRender:
@@ -92,7 +95,8 @@ class TestRender:
         _stub(monkeypatch, _report())
         body = auth_client.get(URL).get_data(as_text=True)
         assert 'xras-empty-headline' in body
-        assert 'No refused XRAS posts in this window.' in body
+        assert 'No episodes first refused in this window.' in body
+        assert 'still waiting' in body and 'does not mean nothing is waiting' in body
         assert '<table' not in body
 
     def test_populated_shows_phases_coverage_blockers_and_applied_rows(
@@ -113,12 +117,20 @@ class TestRender:
         _stub(monkeypatch, _report([_episode(1)], waiting))
         body = auth_client.get(URL).get_data(as_text=True)
         assert 'Oldest still waiting' in body
+        assert 'first refused in the window only' in body
         assert 'NCAR9050' in body
 
     def test_applied_rows_are_capped_newest_first(self, auth_client, monkeypatch):
-        _stub(monkeypatch, _report([_episode(n) for n in range(1, 41)]))
+        monkeypatch.setattr('sam.integration.xras_api.xras_api_configured', lambda: False)
+        eps = [_episode(n) for n in range(1, 41)]
+        _stub(monkeypatch, _report(eps))
         body = auth_client.get(URL).get_data(as_text=True)
-        assert len(re.findall(r'NCAR90\d\d', body)) == 25
+        found = re.findall(r'NCAR90\d\d', body)
+        assert len(found) == 25
+        latest = max(eps, key=lambda e: e['applied_at'])
+        assert found[0] == latest['request_number']
+        assert found == [e['request_number'] for e in sorted(
+            eps, key=lambda e: e['applied_at'], reverse=True)[:25]]
         assert 'latest 25 of 40' in body
 
     def test_no_inline_script_style_or_handlers(self, auth_client, monkeypatch):
@@ -136,7 +148,7 @@ class TestWindow:
         assert datetime.now() - seen['since'] == pytest.approx(timedelta(days=30), abs=timedelta(minutes=5))
         assert seen['include_episodes'] is True
 
-    def test_days_and_custom_range_are_honoured(self, auth_client, monkeypatch):
+    def test_days_and_custom_range_are_respected(self, auth_client, monkeypatch):
         seen = {}
         _stub(monkeypatch, _report(), seen)
         auth_client.get(URL + '?days=7')
@@ -144,6 +156,24 @@ class TestWindow:
         auth_client.get(URL + '?start_date=2031-03-01&end_date=2031-03-31')
         assert seen['since'] == datetime(2031, 3, 1)
         assert seen['until'].date().isoformat() == '2031-03-31'
+
+    def test_the_scan_fallbacks_are_off_and_subjects_never_reach_the_page(
+            self, auth_client, monkeypatch):
+        seen = {}
+
+        def fake(session, **kw):
+            seen.update(kw)
+            return _report([_episode(1)], [_episode(50, applied=False)])
+        monkeypatch.setattr(ROUTE, fake)
+        body = auth_client.get(URL).get_data(as_text=True)
+        assert seen['scan_contracts'] is False
+        assert 'secret-subject' not in body
+
+    def test_an_open_ended_window_says_all_time(self, auth_client, monkeypatch):
+        _stub(monkeypatch, _report())
+        body = auth_client.get(URL + '?end_date=2031-03-31').get_data(as_text=True)
+        assert 'first refusals up to' in body
+        assert 'first refusals 1970' not in body
 
     def test_a_garbage_window_is_not_a_400(self, auth_client, monkeypatch):
         _stub(monkeypatch, _report())

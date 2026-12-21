@@ -107,8 +107,9 @@
 </div>{# #xras-section-workqueue #}
 </section>
 
-{# Read-only measurement, loaded when opened (it scans the action log). Shares the
-   window control above; its fragment re-reads on a window submit. #}
+{# Read-only measurement that scans the action log, so it loads only when asked: on the
+   first open, and on a window change made while open (xras.js, `xrasRepostWait`).
+   data-no-persist: a saved-open state would refetch it on every page load. #}
 <section class="xras-section">
 <h2 class="xras-section-title">
     <button type="button" class="xras-section-toggle" aria-controls="xras-section-repostwait"
@@ -116,10 +117,10 @@
         <i class="fa-solid fa-chevron-down accordion-chevron float-end" aria-hidden="true"></i>Re-post Wait
     </button>
 </h2>
-<div id="xras-section-repostwait" class="collapse">
+<div id="xras-section-repostwait" class="collapse" data-no-persist>
 <div id="alloc-xras-repost-wait" data-hold-height
      hx-get="{{ url_for('allocations_dashboard.xras_repost_wait_fragment') }}"
-     hx-trigger="shown.bs.collapse from:#xras-section-repostwait, submit from:#xras-window-filters"
+     hx-trigger="xrasRepostWait"
      hx-include="#xras-window-filters"
      hx-swap="innerHTML"></div>
 </div>

@@ -47,3 +47,60 @@ def test_the_card_does_not_overflow_a_phone(page):
     overflow = page.evaluate(
         '() => document.documentElement.scrollWidth - document.documentElement.clientWidth')
     assert overflow <= 1
+
+
+FRAGMENT = 'xras_repost_wait_fragment'
+PILL = '#alloc-xras-window button[data-field="days"]'
+
+
+def _counting(page):
+    hits = []
+    page.on('request', lambda r: hits.append(r.url) if FRAGMENT in r.url else None)
+    return hits
+
+
+def _click_other_pill(page):
+    pills = page.locator(PILL)
+    pills.first.wait_for(state='visible', timeout=15_000)
+    inactive = page.locator(f'{PILL}:not(.active)').first
+    inactive.click()
+    page.wait_for_timeout(800)
+
+
+def test_a_closed_section_never_fetches(page):
+    hits = _counting(page)
+    page.goto('/allocations/xras')
+    page.wait_for_load_state('networkidle')
+    _click_other_pill(page)
+    assert hits == []
+
+
+def test_an_open_section_fetches_once_then_refreshes_on_a_window_change(page):
+    hits = _counting(page)
+    _open(page)
+    assert len(hits) == 1
+    _click_other_pill(page)
+    assert len(hits) == 2
+
+
+def test_a_change_made_while_closed_is_fetched_at_the_next_open_only(page):
+    hits = _counting(page)
+    _open(page)
+    page.click(f'button[aria-controls="{SECTION.lstrip("#")}"]')
+    page.wait_for_selector(f'{SECTION}:not(.show)', state='attached')
+    before = len(hits)
+    _click_other_pill(page)
+    assert len(hits) == before
+    page.click(f'button[aria-controls="{SECTION.lstrip("#")}"]')
+    page.wait_for_timeout(1000)
+    assert len(hits) == before + 1
+
+
+def test_the_open_state_is_not_remembered_across_loads(page):
+    hits = _counting(page)
+    _open(page)
+    del hits[:]
+    page.goto('/allocations/xras')
+    page.wait_for_load_state('networkidle')
+    assert page.locator(f'{SECTION}.show').count() == 0
+    assert hits == []

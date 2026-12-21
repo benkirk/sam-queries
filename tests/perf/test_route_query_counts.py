@@ -776,7 +776,7 @@ def test_xras_repost_wait_card_route(auth_client, app, committed_rows, route_cou
                 rid = 8_900_000 + i
                 for when, status, http, msg in (
                         (now - timedelta(days=3), 'failed', 422,
-                         'Cannot find contract for grant number PERF%04d' % i),
+                         'Cannot find contract for grant number "PERF-%04d" ("%04d")' % (i, i)),
                         (now - timedelta(days=1), 'processed', 200, None)):
                     row = XrasActionLog(
                         received_time=when, remote_actor='XRAS', raw_payload='{}',
