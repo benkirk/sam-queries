@@ -120,13 +120,14 @@ _FADE_AT_ENDS = """(sel) => {
   return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => {
     const start = mask();
     s.scrollLeft = s.scrollWidth;
-    requestAnimationFrame(() => requestAnimationFrame(() => r([start, mask()])));
+    requestAnimationFrame(() => requestAnimationFrame(() => r([start, mask(), s.scrollWidth - s.clientWidth])));
   })));
 }"""
 
 # A strip scrolled fully right has nothing beyond it, so the fade must not cover its last tab.
 def _fade_at_ends(page, sel):
-    start, end = page.evaluate(_FADE_AT_ENDS, sel)
+    start, end, over = page.evaluate(_FADE_AT_ENDS, sel)
+    assert over > 1, f'{sel} does not overflow ({over}px)'
     return ('set' if start != 'none' else 'none'), end
 
 
@@ -135,8 +136,7 @@ _HIDDEN_STRIP = """() => {
   host.innerHTML = '<div class="tab-pane" id="e2e-hidden" style="display:none;width:300px">' +
     '<ul class="nav nav-tabs" id="e2e-strip" style="flex-wrap:nowrap;overflow-x:auto">' +
     Array.from({length: 12}, (_, i) => '<li class="nav-item"><a class="nav-link' + (i ? '' : ' active') +
-      '" href="#">Long tab label ' + i + '</a></li>').join('') + '</ul></div>' +
-    '<button id="e2e-open" data-bs-toggle="collapse" data-bs-target="#e2e-hidden"></button>';
+      '" href="#">Long tab label ' + i + '</a></li>').join('') + '</ul></div>';
   document.querySelector('main, .main-content, body').appendChild(host);
 }"""
 
@@ -154,6 +154,46 @@ def test_a_strip_that_starts_hidden_is_marked_when_it_is_shown(page):
     }""")
     assert page.evaluate("document.querySelector('#e2e-strip').hasAttribute('data-overflows')") is True
     assert _fade_at_ends(page, '#e2e-strip') == ('set', 'none')
+
+
+_STRIP_HTML = ('<ul class="nav nav-tabs" id="e2e-strip2" style="flex-wrap:nowrap;overflow-x:auto;width:300px">' +
+               ''.join(f'<li class="nav-item"><a class="nav-link{" active" if i == 0 else ""}" href="#">Long tab label {i}</a></li>'
+                       for i in range(12)) + '</ul>')
+
+
+@pytest.mark.parametrize('href', ['#GLADE_fs1_(Cheyenne)', '#', '#missing-pane'])
+def test_shown_tab_with_a_non_css_id_does_not_throw_and_marks_the_strip(page, errors, href):
+    page.set_viewport_size({'width': 1024, 'height': 900})
+    page.goto('/admin/facilities')
+    page.wait_for_load_state('networkidle')
+    page.evaluate("""([href, html]) => {
+      const host = document.createElement('div');
+      host.innerHTML = '<a id="e2e-tab" href="' + href + '">t</a><div id="GLADE_fs1_(Cheyenne)">' + html + '</div>';
+      document.body.appendChild(host);
+    }""", [href, _STRIP_HTML])
+    page.evaluate("document.querySelector('#e2e-tab').dispatchEvent(new Event('shown.bs.tab', {bubbles: true}))")
+    page.evaluate("document.querySelector('#e2e-strip2').dispatchEvent(new Event('shown.bs.tab', {bubbles: true}))")
+    assert page.evaluate("document.querySelector('#e2e-strip2').hasAttribute('data-overflows')") is True
+    assert not errors.drain()
+
+
+def test_a_strip_swapped_in_by_a_request_from_outside_its_target_is_marked(page, errors):
+    page.set_viewport_size({'width': 1024, 'height': 900})
+    page.route('**/e2e-strip-fragment*', lambda route: route.fulfill(
+        status=200, content_type='text/html', body=_STRIP_HTML))
+    page.goto('/admin/facilities')
+    page.wait_for_load_state('networkidle')
+    page.evaluate("""() => {
+      const host = document.createElement('div');
+      host.innerHTML = '<button id="e2e-load" hx-get="/e2e-strip-fragment" hx-target="#e2e-into">go</button>' +
+                       '<div id="e2e-into"></div>';
+      document.body.appendChild(host);
+      htmx.process(host);
+    }""")
+    page.click('#e2e-load')
+    page.wait_for_selector('#e2e-strip2')
+    page.wait_for_function("document.querySelector('#e2e-strip2').hasAttribute('data-overflows')")
+    assert not errors.drain()
 
 
 def test_a_tab_strip_that_fits_keeps_its_last_tab_unfaded(page):

@@ -13,13 +13,8 @@
 (function () {
     'use strict';
 
-    /* A strip that overflows gets data-overflows (edge fade) and data-at-end at full right scroll. */
-    function markStrip(strip) {
-        var over = strip.scrollWidth > strip.clientWidth;
-        strip.toggleAttribute('data-overflows', over);
-        strip.toggleAttribute('data-at-end',
-            over && strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1);
-    }
+    /* A strip that overflows gets data-overflows (edge fade) and data-at-end at full right scroll;
+     * reads for every strip first, then writes, so no read sees an earlier write. */
     function markTabStrips(root, reveal) {
         var strips = [];
         if (root && root.matches && root.matches('.nav-tabs, .nav-pills')) { strips.push(root); }
@@ -28,7 +23,8 @@
                 root.querySelectorAll('.nav-tabs, .nav-pills')));
         }
         var plan = strips.map(function (strip) {
-            var active = strip.scrollWidth > strip.clientWidth && strip.querySelector('.nav-link.active');
+            var over = strip.scrollWidth > strip.clientWidth;
+            var active = over && strip.querySelector('.nav-link.active');
             var shift = 0;
             if (active && reveal) {
                 var s = strip.getBoundingClientRect(), a = active.getBoundingClientRect();
@@ -36,13 +32,17 @@
                     shift = a.left - s.left - (strip.clientWidth - a.width) / 2;
                 }
             }
-            return {strip: strip, shift: shift};
+            var max = strip.scrollWidth - strip.clientWidth;
+            var left = Math.max(0, Math.min(max, strip.scrollLeft + shift));
+            return {strip: strip, over: over, shift: shift, end: over && left >= max - 1};
         });
         plan.forEach(function (p) {
             if (p.shift) { p.strip.scrollLeft += p.shift; }
-            markStrip(p.strip);
+            p.strip.toggleAttribute('data-overflows', p.over);
+            p.strip.toggleAttribute('data-at-end', p.end);
         });
     }
+    /* Web fonts change a strip's width: measure after they load. */
     (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () {
         markTabStrips(document, true);
     });
@@ -55,17 +55,17 @@
         });
     });
     document.addEventListener('scroll', function (e) {
-        if (e.target.classList && e.target.matches('.nav-tabs, .nav-pills')) { markStrip(e.target); }
+        if (e.target.matches && e.target.matches('.nav-tabs, .nav-pills')) { markTabStrips(e.target, false); }
     }, {capture: true, passive: true});
     document.body.addEventListener('htmx:afterSwap', function (e) {
-        markTabStrips(e.detail.elt && e.detail.elt.isConnected ? e.detail.elt : e.detail.target, true);
+        markTabStrips(e.target, true);
     });
     ['shown.bs.tab', 'shown.bs.collapse', 'shown.bs.modal'].forEach(function (name) {
         document.addEventListener(name, function (e) {
             var shown = e.target;
             if (name === 'shown.bs.tab') {
                 var sel = shown.getAttribute('data-bs-target') || shown.getAttribute('href');
-                shown = (sel && sel.charAt(0) === '#' && document.querySelector(sel)) || shown;
+                shown = (sel && sel.charAt(0) === '#' && document.getElementById(sel.slice(1))) || shown;
             }
             markTabStrips(shown, true);
         });
