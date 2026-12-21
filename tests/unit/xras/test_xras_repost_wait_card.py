@@ -74,7 +74,7 @@ class TestAccess:
         assert non_admin_client.get(URL).status_code == 403
 
     def test_view_only_may_read_it(self, view_only_client):
-        """A read-only measurement: VIEW_XRAS is enough, like the neighbouring cards."""
+        """A read-only measurement: VIEW_XRAS is enough, like the neighboring cards."""
         assert view_only_client.get(URL).status_code == 200
 
 
