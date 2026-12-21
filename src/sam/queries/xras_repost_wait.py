@@ -149,8 +149,10 @@ def _blockers(messages: Iterable[str]) -> List[Blocker]:
 
 
 def repost_wait_episodes(session: Session, *, since: datetime,
-                         until: Optional[datetime] = None) -> List[WaitEpisode]:
+                         until: Optional[datetime] = None,
+                         scan_contracts: bool = True) -> List[WaitEpisode]:
     """Every episode whose first refusal falls in ``[since, until]``, oldest first."""
+    # scan_contracts=False skips the per-number suffix scan of ``contract`` (web path).
     from sam.queries.xras_actions import split_error_messages
     from sam.queries.xras_request_tickets import refused_posts
     until = until or datetime.now()
@@ -201,7 +203,7 @@ def repost_wait_episodes(session: Session, *, since: datetime,
                     'action_id' if hit.action_id in ids else 'request_id'),
                 projcode=hit.projcode_result if hit else None))
     episodes = [e for e in episodes if e.first_refused >= since]
-    _clearings(session, episodes, until)
+    _clearings(session, episodes, until, scan_contracts)
     _tickets(session, episodes)
     return sorted(episodes, key=lambda e: (e.first_refused, e.request_id or 0))
 
@@ -216,13 +218,47 @@ def _stamp(episode: WaitEpisode, blocker: Blocker, when: Optional[datetime], sou
         blocker.cleared_at, blocker.source = when, source
 
 
-def _clearings(session: Session, episodes: Sequence[WaitEpisode], until: datetime) -> None:
+def _contract_creations(session: Session, episodes: Sequence[WaitEpisode],
+                        scan_core: bool) -> Dict[str, Optional[datetime]]:
+    """``{grant number: contract.creation_time}`` from one exact IN and one squashed IN."""
+    # scan_core adds a suffix LIKE per number, a table scan each: the CLI only.
+    from sam.projects.contracts import Contract, _squashed_number
+    from sam.xras.extractors import contract_candidates
+
+    wanted = {b.subject: b.core for e in episodes for b in e.blockers
+              if b.kind == 'contract' and b.subject}
+    found: Dict[str, Optional[datetime]] = {}
+    if not wanted:
+        return found
+    for number, when in session.query(Contract.contract_number, Contract.creation_time).filter(
+            Contract.contract_number.in_(sorted(wanted))):
+        found[number] = when
+    missing = [n for n in wanted if n not in found and n.strip()]
+    if missing:
+        squashed: Dict[str, List[str]] = {}
+        for n in missing:
+            squashed.setdefault(_squashed_number(n), []).append(n)
+        for number, when in (session.query(Contract.contract_number, Contract.creation_time)
+                             .filter(func.upper(func.replace(Contract.contract_number, ' ', ''))
+                                     .in_(sorted(squashed)))
+                             .order_by(Contract.contract_id)):
+            for subject in squashed.get(_squashed_number(number), ()):
+                found.setdefault(subject, when)
+    if scan_core:
+        for number, core in wanted.items():
+            if number not in found and core:
+                hits = contract_candidates(session, core)
+                if len(hits) == 1:
+                    found[number] = hits[0].creation_time
+    return found
+
+
+def _clearings(session: Session, episodes: Sequence[WaitEpisode], until: datetime,
+               scan_contracts: bool = True) -> None:
     from sam.core.account_requests import AccountRequest
     from sam.core.organizations import MnemonicCode
     from sam.core.users import User
     from sam.integration.xras import XrasRemediationEvent
-    from sam.projects.contracts import Contract
-    from sam.xras.extractors import contract_candidates
 
     people = {b.subject for e in episodes for b in e.blockers
               if b.kind in ('placeholder', 'person') and b.subject}
@@ -253,7 +289,7 @@ def _clearings(session: Session, episodes: Sequence[WaitEpisode], until: datetim
     overrides = _overrides(session, episodes)
     codes = _new_mnemonic_codes(session, episodes, until)
 
-    contracts: Dict[str, Optional[datetime]] = {}
+    contracts = _contract_creations(session, episodes, scan_contracts)
     for e in episodes:
         for b in e.blockers:
             if b.kind in ('placeholder', 'person'):
@@ -286,13 +322,7 @@ def _clearings(session: Session, episodes: Sequence[WaitEpisode], until: datetim
                     for when in overrides.get(('ignore_contract', key), ()):
                         _stamp(e, b, when, 'override.ignore_contract', until)
             if b.kind == 'contract' and b.subject:
-                if b.subject not in contracts:
-                    row = Contract.get_by_number(session, b.subject)
-                    if row is None and b.core:
-                        found = contract_candidates(session, b.core)
-                        row = found[0] if len(found) == 1 else None
-                    contracts[b.subject] = row.creation_time if row is not None else None
-                _stamp(e, b, contracts[b.subject], 'contract.creation_time', until)
+                _stamp(e, b, contracts.get(b.subject), 'contract.creation_time', until)
 
 
 def _roster_events(session: Session, episodes: Sequence[WaitEpisode]) -> Dict[int, List]:
@@ -443,11 +473,13 @@ def _blocker_group(episodes: Sequence[WaitEpisode], kind: str) -> Dict[str, Any]
 
 def repost_wait_report(session: Session, *, since: datetime,
                        until: Optional[datetime] = None,
-                       include_episodes: bool = False) -> Dict[str, Any]:
+                       include_episodes: bool = False,
+                       scan_contracts: bool = True) -> Dict[str, Any]:
     """The rollup: overall, per action type, per blocker kind (an episode counts under
     each kind it had), and the still-waiting set split by whether SAM saw it cleared."""
     until = until or datetime.now()
-    episodes = repost_wait_episodes(session, since=since, until=until)
+    episodes = repost_wait_episodes(session, since=since, until=until,
+                                    scan_contracts=scan_contracts)
     by_type: Dict[str, List[WaitEpisode]] = {}
     by_kind: Dict[str, List[WaitEpisode]] = {}
     for e in episodes:

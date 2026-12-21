@@ -756,3 +756,48 @@ def test_xras_remediations_card_route(auth_client, route_count_queries, monkeypa
         f'{counts[25].summary()}')
     assert counts[25].count == counts[5].count, (
         f'not flat in rows: {counts[5].count} at 5, {counts[25].count} at 25')
+
+
+def test_xras_repost_wait_card_route(auth_client, app, committed_rows, route_count_queries):
+    """Re-post wait card: the measurement batches by table, so queries stay flat in episodes."""
+    from datetime import datetime, timedelta
+
+    from sam.integration.xras import XrasActionLog
+    from webapp.extensions import db
+
+    baseline = get_baseline("xras_repost_wait_card_route")
+    now = datetime.now()
+    counts = {}
+
+    def seed(first, n):
+        with app.app_context():
+            rows = []
+            for i in range(first, first + n):
+                rid = 8_900_000 + i
+                for when, status, http, msg in (
+                        (now - timedelta(days=3), 'failed', 422,
+                         'Cannot find contract for grant number "PERF-%04d" ("%04d")' % (i, i)),
+                        (now - timedelta(days=1), 'processed', 200, None)):
+                    row = XrasActionLog(
+                        received_time=when, remote_actor='XRAS', raw_payload='{}',
+                        status=status, http_status=http, action_type='New',
+                        request_number='PERF%04d' % i, action_id=rid, error_messages=msg)
+                    row.request_id = rid
+                    db.session.add(row)
+                    rows.append(row)
+            db.session.commit()
+            for row in rows:
+                committed_rows(row)
+
+    for total, (first, n) in ((5, (0, 5)), (25, (5, 20))):
+        seed(first, n)
+        with route_count_queries() as stats:
+            response = auth_client.get('/allocations/xras_repost_wait_fragment')
+        assert response.status_code == 200
+        assert response.get_data(as_text=True).count('PERF') >= min(total, 25)
+        counts[total] = stats
+    assert counts[25].count <= baseline, (
+        f'XRAS re-post wait card: {counts[25].count} queries > {baseline} baseline. '
+        f'{counts[25].summary()}')
+    assert counts[25].count == counts[5].count, (
+        f'not flat in episodes: {counts[5].count} at 5, {counts[25].count} at 25')

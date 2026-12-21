@@ -34,6 +34,7 @@ from sam.queries.xras_activation import (
     get_xras_activity,
     get_xras_pending_recipients,
 )
+from sam.queries.xras_repost_wait import repost_wait_report
 from sam.queries.xras_accounts import (
     assemble_worklist,
     load_pending_worklist_rows,
@@ -400,3 +401,30 @@ def xras_window_fragment():
         window=window, window_pill_choices=_ACTIVITY_WINDOW_PILLS,
         form_id='xras-window-filters')
 
+
+
+#: Applied episodes the re-post wait card lists, newest first.
+_REPOST_WAIT_ROWS = 25
+
+
+@bp.route('/xras_repost_wait_fragment')
+@login_required
+@require_permission(Permission.VIEW_XRAS)
+def xras_repost_wait_fragment():
+    """HTMX fragment: re-post wait measurement; blocker kinds only, never names."""
+    from sam.integration.xras_api import xras_api_configured
+
+    window = _parse_activity_window(request.args)
+    report = repost_wait_report(
+        db.session, since=window['since'] or datetime(1970, 1, 1),
+        until=window['until'] or datetime.now(), include_episodes=True, scan_contracts=False)
+    for episode in (*report['episodes'], *report['waiting']['oldest']):
+        episode['blockers'] = [{'kind': b['kind']} for b in episode['blockers']]
+    applied = sorted((e for e in report['episodes'] if e['applied_at']),
+                     key=lambda e: e['applied_at'], reverse=True)
+    return render_template(
+        'dashboards/allocations/partials/xras_repost_wait_card.html',
+        report=report, applied=applied[:_REPOST_WAIT_ROWS], applied_total=len(applied),
+        all_time=window['since'] is None,
+        configured=xras_api_configured(),
+    )
