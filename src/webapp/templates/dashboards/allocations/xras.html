@@ -107,6 +107,24 @@
 </div>{# #xras-section-workqueue #}
 </section>
 
+{# Read-only measurement, loaded when opened (it scans the action log). Shares the
+   window control above; its fragment re-reads on a window submit. #}
+<section class="xras-section">
+<h2 class="xras-section-title">
+    <button type="button" class="xras-section-toggle" aria-controls="xras-section-repostwait"
+            {{ collapse_toggle('xras-section-repostwait', expanded=false) }}>
+        <i class="fa-solid fa-chevron-down accordion-chevron float-end" aria-hidden="true"></i>Re-post Wait
+    </button>
+</h2>
+<div id="xras-section-repostwait" class="collapse">
+<div id="alloc-xras-repost-wait" data-hold-height
+     hx-get="{{ url_for('allocations_dashboard.xras_repost_wait_fragment') }}"
+     hx-trigger="shown.bs.collapse from:#xras-section-repostwait, submit from:#xras-window-filters"
+     hx-include="#xras-window-filters"
+     hx-swap="innerHTML"></div>
+</div>
+</section>
+
 {# The action log runs off its own #xras-filters form, not the shared window. #}
 <section class="xras-section" data-deeplink="logs">
 <h2 class="xras-section-title">

@@ -312,5 +312,9 @@
     "storage_drift_derive": {
         "queries": 9,
         "notes": "measured 6 (2026-12-01, MySQL) at both 5 and 40 items, cold; flat in items. The task's shadow run over the 2026-11-30 prod reports went from 449 SAM statements to 19: account, project, lead and the facility chain loaded lazily per item, and one earlier-allocations look-back per item"
+    },
+    "xras_repost_wait_card_route": {
+        "queries": 22,
+        "notes": "measured 15 (2026-12-20, MySQL) at both 5 and 25 episodes: the signed-in user, the refused and the applying posts, then one IN query per clearing source (merges, account requests, users, contracts, roster events, overrides, mnemonic codes) and the NUSD tickets. Flat in episodes; the card makes no XRAS call"
     }
 }

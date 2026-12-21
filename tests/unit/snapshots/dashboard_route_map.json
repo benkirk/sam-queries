@@ -2535,6 +2535,13 @@
     ]
   ],
   [
+    "allocations_dashboard.xras_repost_wait_fragment",
+    "/allocations/xras_repost_wait_fragment",
+    [
+      "GET"
+    ]
+  ],
+  [
     "allocations_dashboard.xras_request_delete",
     "/allocations/xras_request_delete/<path:request_number>",
     [
