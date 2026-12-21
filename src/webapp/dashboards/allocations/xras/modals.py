@@ -1,6 +1,6 @@
 """XRAS read-only detail modals: request, user, and opportunity.
 
-The three ``@bp.route`` detail-modal bodies plus their context builders. The
+The ``@bp.route`` detail-modal bodies (request, user, opportunity, award audit) plus their context builders. The
 request-detail modal is the hub the write editors (``remediation``) hang off —
 its ``render_detail`` re-renders the modal in place after a write — so those
 editors import it from here. This module imports only from ``_shared`` (never
@@ -374,11 +374,13 @@ def xras_award_audit_fragment(request_number: str):
         return _dialog_message('The award check failed. The error is in the server log.',
                                title=_AUDIT_TITLE, variant='danger')
     awards = [r for r in audit.rows if r.xras_resource]
+    # A truncated read cannot say a SAM allocation lacks an award, so sam_only rows are withheld.
+    shown = [r for r in audit.rows if audit.complete or 'sam_only' not in r.issues]
     return render_template('dashboards/allocations/partials/xras_award_audit.html',
                            audit=audit, request_number=request_number, awards=awards,
                            rows=audit.mismatches,
-                           sam_only=[r for r in audit.rows if 'sam_only' in r.issues],
-                           notes=[r for r in audit.rows if not r.mismatched and any(
+                           sam_only=[r for r in shown if 'sam_only' in r.issues],
+                           notes=[r for r in shown if not r.mismatched and any(
                                k in r.issues for k in ('sam_only', 'project_inactive',
                                                        'renamed_pending'))],
                            approximate=[r for r in audit.rows if 'approximate' in r.issues],

@@ -162,8 +162,10 @@ class TestOutages:
     def test_the_request_number_is_logged_escaped(self, auth_client, monkeypatch, caplog):
         _serve(monkeypatch, _client(fail=True))
         with caplog.at_level('WARNING'):
-            auth_client.get(URL.format('EXAM0001%0AFORGED'))
-        assert all('\n' not in r.getMessage() for r in caplog.records)
+            auth_client.get(URL.format('EXAM0001%09FORGED'))
+        audit_records = [r.getMessage() for r in caplog.records if 'award audit' in r.getMessage()]
+        assert audit_records, 'the request never reached the log line'
+        assert all('\t' not in m and '\\t' in m for m in audit_records)
 
     def test_an_unexpected_failure_is_a_danger_message_with_200(self, auth_client, monkeypatch):
         _serve(monkeypatch, _client([{'requestNumber': 'EXAM0001'}],
@@ -209,6 +211,33 @@ class TestRender:
         body = _synthetic(auth_client, monkeypatch, [_sam_only('Casper', 500)])
         assert 'xras-empty' in body and 'Casper' in body
         assert 'current award' not in body
+
+    @pytest.mark.parametrize('issue', ['project_inactive', 'renamed_pending'])
+    def test_info_rows_are_listed_under_notes_with_their_tag(self, auth_client, monkeypatch, issue):
+        note = AuditRow(projcode='EXAM0001', xras_resource='Casper', sam_resource='Casper',
+                        issues=[issue], xras_amount=5, sam_amount=5)
+        body = _synthetic(auth_client, monkeypatch, [_award('Derecho', 10, 10), note])
+        assert 'Notes' in body and 'Also in SAM' not in body
+        assert issue.replace('_', ' ') in body and 'Casper' in body
+
+    def test_only_retired_awards_say_so_not_that_xras_holds_none(self, auth_client, monkeypatch):
+        _serve(monkeypatch, _client([{'requestNumber': 'EXAM0001'}],
+                                    [{'resourceId': RID, 'resourceRepositoryKey': 1}]))
+        monkeypatch.setattr(modals, 'audit_awards', lambda *a, **k: AwardAudit(
+            rows=[], today=datetime.now().date(), retired_skipped=2))
+        body = auth_client.get(URL.format('EXAM0001')).get_data(as_text=True)
+        assert 'Retired resources were skipped' in body
+        assert 'holds no award for EXAM0001 to compare' not in body
+
+    def test_a_truncated_read_does_not_list_sam_only_rows(self, auth_client, monkeypatch):
+        _serve(monkeypatch, _client([{'requestNumber': 'EXAM0001'}],
+                                    [{'resourceId': RID, 'resourceRepositoryKey': 1}]))
+        monkeypatch.setattr(modals, 'audit_awards', lambda *a, **k: AwardAudit(
+            rows=[_award('Derecho', 10, 10), _sam_only('Casper', 500)],
+            today=datetime.now().date(), complete=False))
+        body = auth_client.get(URL.format('EXAM0001')).get_data(as_text=True)
+        assert 'Incomplete check' in body
+        assert 'Casper' not in body and 'sam only' not in body
 
     def test_a_mismatch_lists_xras_and_sam_amounts(self, auth_client, mapped_allocation,
                                                    monkeypatch):

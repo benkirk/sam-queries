@@ -50,7 +50,9 @@
 {% endmacro %}
 
 {% set matches = ('The award matches SAM' if awards | length == 1 else 'All ' ~ (awards | length) ~ ' awards match SAM') %}
-{% if not awards %}
+{% if not awards and audit.retired_skipped %}
+{{ empty_state('Retired resources were skipped, and XRAS holds no other award for ' ~ request_number ~ ' to compare.') }}
+{% elif not awards %}
 {{ empty_state('XRAS holds no award for ' ~ request_number ~ ' to compare.') }}
 {% elif rows %}
 {% call outcome('warning', (rows | length | fmt_plural('award')) ~ (' differs' if rows | length == 1 else ' differ') ~ ' from SAM.') %}{% endcall %}
@@ -65,7 +67,7 @@
 {% endif %}
 
 {% if notes %}
-{{ section_label('Also in SAM') }}
+{{ section_label('Notes') }}
 {{ award_table(notes) }}
 {% endif %}
 
