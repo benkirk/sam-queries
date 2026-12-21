@@ -411,7 +411,7 @@ _REPOST_WAIT_ROWS = 25
 @login_required
 @require_permission(Permission.VIEW_XRAS)
 def xras_repost_wait_fragment():
-    """HTMX fragment: how long refused XRAS posts waited to be applied (DB only; blocker kinds, never names)."""
+    """HTMX fragment: re-post wait measurement; blocker kinds only, never names."""
     from sam.integration.xras_api import xras_api_configured
 
     window = _parse_activity_window(request.args)

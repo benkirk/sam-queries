@@ -341,3 +341,19 @@ def test_the_core_suffix_scan_runs_by_default_and_can_be_skipped(session):
         session, since=SINCE, until=UNTIL, scan_contracts=False)}
     assert default[r] == h(4)
     assert skipped[r] is None
+
+
+@pytest.mark.parametrize('spellings', [
+    ('{p}-77', '{p}- 77'),
+    ('{p}-77', '{P}-77'),
+])
+def test_subjects_that_fold_to_one_number_all_clear(session, spellings):
+    prefix = next_seq('FOLD').replace('-', '')
+    a, b = (s.format(p=prefix, P=prefix.lower()) for s in spellings)
+    r1, r2 = _refuse_grant(session, a), _refuse_grant(session, b)
+    make_contract(session, contract_number=f'{prefix} -77').creation_time = h(5)
+    session.flush()
+    for kw in ({}, {'scan_contracts': False}):
+        got = {e.request_id: e.cleared_at for e in rw.repost_wait_episodes(
+            session, since=SINCE, until=UNTIL, **kw)}
+        assert (got[r1], got[r2]) == (h(5), h(5))

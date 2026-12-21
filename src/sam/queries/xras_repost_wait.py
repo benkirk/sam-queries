@@ -151,9 +151,8 @@ def _blockers(messages: Iterable[str]) -> List[Blocker]:
 def repost_wait_episodes(session: Session, *, since: datetime,
                          until: Optional[datetime] = None,
                          scan_contracts: bool = True) -> List[WaitEpisode]:
-    """Every episode whose first refusal falls in ``[since, until]``, oldest first.
-
-    ``scan_contracts=False`` skips the per-number suffix scan of ``contract``."""
+    """Every episode whose first refusal falls in ``[since, until]``, oldest first."""
+    # scan_contracts=False skips the per-number suffix scan of ``contract`` (web path).
     from sam.queries.xras_actions import split_error_messages
     from sam.queries.xras_request_tickets import refused_posts
     until = until or datetime.now()
@@ -221,8 +220,8 @@ def _stamp(episode: WaitEpisode, blocker: Blocker, when: Optional[datetime], sou
 
 def _contract_creations(session: Session, episodes: Sequence[WaitEpisode],
                         scan_core: bool) -> Dict[str, Optional[datetime]]:
-    """``{grant number: contract.creation_time}``: one exact IN, one squashed IN, then
-    (``scan_core``) the per-number suffix scan, which is a table scan each."""
+    """``{grant number: contract.creation_time}`` from one exact IN and one squashed IN."""
+    # scan_core adds a suffix LIKE per number, a table scan each: the CLI only.
     from sam.projects.contracts import Contract, _squashed_number
     from sam.xras.extractors import contract_candidates
 
@@ -236,12 +235,15 @@ def _contract_creations(session: Session, episodes: Sequence[WaitEpisode],
         found[number] = when
     missing = [n for n in wanted if n not in found and n.strip()]
     if missing:
-        squashed = {_squashed_number(n): n for n in missing}
+        squashed: Dict[str, List[str]] = {}
+        for n in missing:
+            squashed.setdefault(_squashed_number(n), []).append(n)
         for number, when in (session.query(Contract.contract_number, Contract.creation_time)
                              .filter(func.upper(func.replace(Contract.contract_number, ' ', ''))
                                      .in_(sorted(squashed)))
                              .order_by(Contract.contract_id)):
-            found.setdefault(squashed[_squashed_number(number)], when)
+            for subject in squashed.get(_squashed_number(number), ()):
+                found.setdefault(subject, when)
     if scan_core:
         for number, core in wanted.items():
             if number not in found and core:
