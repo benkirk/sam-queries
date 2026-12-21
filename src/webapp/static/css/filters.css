@@ -68,9 +68,10 @@
 }
 
 /* The one search box (filter_search). A fixed measure so it reads the same
-   in a chip grid, a card header and a filter row; it yields on a phone. */
+   in a chip grid, a card header and a filter row; it yields on a phone
+   (a percentage cannot, since a flex item's parent is its own width). */
 .filter-search {
-    width: 24rem;
+    width: min(24rem, 100vw - 4rem);
     max-width: 100%;
 }
 

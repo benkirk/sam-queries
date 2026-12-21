@@ -478,14 +478,6 @@ body {
         gap: 0.5rem;
     }
 
-    /* Tab strips scroll horizontally by design; fade the right edge as a
-       "more tabs off-screen" affordance. Purely cosmetic — 2.5rem is narrow
-       enough not to obscure a strip that happens to fit exactly. */
-    .nav-tabs {
-        mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
-        -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
-    }
-
     /* Tap targets: sortable column headers are finger-hostile at desktop padding. */
     .main-content table.table th a {
         display: inline-block;
@@ -1343,6 +1335,13 @@ h6, .h6 { font-size: 0.875rem; line-height: 1.35;     font-weight: var(--font-we
     overflow-y: hidden;
 }
 
+/* dashboard-init.js marks a strip that overflows; the right-edge fade says "more tabs off-screen"
+   and must not clip the last tab of a strip that fits or one scrolled fully right. */
+.nav-tabs[data-overflows]:not([data-at-end]) {
+    mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+}
+
 .nav-tabs .nav-item {
     flex-shrink: 0;
     font-size: 1rem !important;
@@ -1376,6 +1375,13 @@ h6, .h6 { font-size: 0.875rem; line-height: 1.35;     font-weight: var(--font-we
     border-radius: 0;
     padding: 1.125rem 1.875rem;
     transition: background-color var(--transition-base), color var(--transition-base);
+}
+
+/* Small desktops and tablets: the 12-tab admin strip is ~1760px at full padding. */
+@media (max-width: 1399.98px) {
+    .nav-tabs .nav-link {
+        padding-inline: 1rem;
+    }
 }
 
 .nav-tabs .nav-link:not(.active) {

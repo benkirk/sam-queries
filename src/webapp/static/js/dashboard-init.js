@@ -13,6 +13,64 @@
 (function () {
     'use strict';
 
+    /* A strip that overflows gets data-overflows (edge fade) and data-at-end at full right scroll;
+     * reads for every strip first, then writes, so no read sees an earlier write. */
+    function markTabStrips(root, reveal) {
+        var strips = [];
+        if (root && root.matches && root.matches('.nav-tabs, .nav-pills')) { strips.push(root); }
+        if (root && root.querySelectorAll) {
+            strips = strips.concat(Array.prototype.slice.call(
+                root.querySelectorAll('.nav-tabs, .nav-pills')));
+        }
+        var plan = strips.map(function (strip) {
+            var over = strip.scrollWidth > strip.clientWidth;
+            var active = over && strip.querySelector('.nav-link.active');
+            var shift = 0;
+            if (active && reveal) {
+                var s = strip.getBoundingClientRect(), a = active.getBoundingClientRect();
+                if (a.right > s.right || a.left < s.left) {
+                    shift = a.left - s.left - (strip.clientWidth - a.width) / 2;
+                }
+            }
+            var max = strip.scrollWidth - strip.clientWidth;
+            var left = Math.max(0, Math.min(max, strip.scrollLeft + shift));
+            return {strip: strip, over: over, shift: shift, end: over && left >= max - 1};
+        });
+        plan.forEach(function (p) {
+            if (p.shift) { p.strip.scrollLeft += p.shift; }
+            p.strip.toggleAttribute('data-overflows', p.over);
+            p.strip.toggleAttribute('data-at-end', p.end);
+        });
+    }
+    /* Web fonts change a strip's width: measure after they load. */
+    (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () {
+        markTabStrips(document, true);
+    });
+    var resizeFrame = 0;
+    window.addEventListener('resize', function () {
+        if (resizeFrame) { return; }
+        resizeFrame = requestAnimationFrame(function () {
+            resizeFrame = 0;
+            markTabStrips(document, false);
+        });
+    });
+    document.addEventListener('scroll', function (e) {
+        if (e.target.matches && e.target.matches('.nav-tabs, .nav-pills')) { markTabStrips(e.target, false); }
+    }, {capture: true, passive: true});
+    document.body.addEventListener('htmx:afterSwap', function (e) {
+        markTabStrips(e.target, true);
+    });
+    ['shown.bs.tab', 'shown.bs.collapse', 'shown.bs.modal'].forEach(function (name) {
+        document.addEventListener(name, function (e) {
+            var shown = e.target;
+            if (name === 'shown.bs.tab') {
+                var sel = shown.getAttribute('data-bs-target') || shown.getAttribute('href');
+                shown = (sel && sel.charAt(0) === '#' && document.getElementById(sel.slice(1))) || shown;
+            }
+            markTabStrips(shown, true);
+        });
+    });
+
     /* ================= Allocations dashboard ================= */
 
     /* After a successful "Create Adjustment" POST (HX-Trigger event),
