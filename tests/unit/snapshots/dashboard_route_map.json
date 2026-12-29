@@ -2339,6 +2339,13 @@
     ]
   ],
   [
+    "allocations_dashboard.xras_award_audit_fragment",
+    "/allocations/xras_award_audit/<path:request_number>",
+    [
+      "GET"
+    ]
+  ],
+  [
     "allocations_dashboard.xras_clear_override",
     "/allocations/xras_clear_override/<kind>",
     [
@@ -2530,6 +2537,13 @@
   [
     "allocations_dashboard.xras_remediations_fragment",
     "/allocations/xras_remediations",
+    [
+      "GET"
+    ]
+  ],
+  [
+    "allocations_dashboard.xras_repost_wait_fragment",
+    "/allocations/xras_repost_wait_fragment",
     [
       "GET"
     ]

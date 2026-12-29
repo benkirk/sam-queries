@@ -21,7 +21,10 @@ from system_status.models import QuotaDriftItem, QuotaReport
 from _paths import REPO_ROOT
 
 NAME = 'storage_quota_tickets'
-NOW = datetime.now().replace(microsecond=0)
+# Mid-morning today, not the wall clock: the task files one digest per Mountain day and later runs
+# add to it, so a test that runs the task again hours after NOW must not cross midnight. With
+# datetime.now() these tests failed whenever CI ran after about 21:00 Mountain.
+NOW = datetime.now().replace(hour=10, minute=0, second=0, microsecond=0)
 OCC = NOW + timedelta(hours=7)          # naive UTC, about the same Mountain wall time
 SEEN = NOW + timedelta(minutes=1)       # a report read after a ticket closed at NOW
 

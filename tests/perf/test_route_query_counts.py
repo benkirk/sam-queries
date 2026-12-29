@@ -756,3 +756,107 @@ def test_xras_remediations_card_route(auth_client, route_count_queries, monkeypa
         f'{counts[25].summary()}')
     assert counts[25].count == counts[5].count, (
         f'not flat in rows: {counts[5].count} at 5, {counts[25].count} at 25')
+
+
+def test_xras_award_audit_fragment_route(auth_client, route_count_queries, session, monkeypatch):
+    """The dialog's award check: flat in the number of awards."""
+    from datetime import datetime as _dt
+    from sam.accounting.accounts import Account
+    from sam.accounting.allocations import Allocation
+    from sam.integration.xras import XrasResourceRepositoryKeyResource as KeyMap
+    from sam.integration.xras_api import XrasApiClient, cache as xras_cache
+    from sam.integration.xras_api.config import XrasApiConfig
+    from sam.projects.projects import Project
+    from sam.resources.resources import Resource
+
+    row = (session.query(Allocation, KeyMap.resource_repository_key)
+           .join(Account, Account.account_id == Allocation.account_id)
+           .join(Project, Project.project_id == Account.project_id)
+           .join(Resource, Resource.resource_id == Account.resource_id)
+           .join(KeyMap, KeyMap.resource_id == Resource.resource_id)
+           .filter(Project.is_active, Resource.is_active, Allocation.is_active,
+                   Allocation.deleted.is_(False), Allocation.end_date.isnot(None),
+                   Allocation.start_date >= Resource.commission_date,
+                   Allocation.start_date <= _dt.now())
+           .order_by(Allocation.allocation_id).first())
+    if row is None:
+        pytest.skip('snapshot has no live allocation on an XRAS-mapped resource')
+    alloc, key = row
+    projcode = alloc.account.project.projcode
+
+    def family(n):
+        return [{'requestId': 1, 'requestNumber': projcode, 'actions': [{
+            'actionId': 1, 'actionType': 'New', 'actionStatus': 'Approved',
+            'allocationDates': [{'allocationDateType': 'Approved',
+                                 'beginDate': alloc.start_date.date().isoformat(),
+                                 'endDate': alloc.end_date.date().isoformat()}],
+            'resources': [{'resourceId': 4242 + i, 'resourceName': f'Mapped{i}', 'type': 'Approved',
+                           'amount': alloc.amount + 1, 'resourceUnits': 'Core-hours'}
+                          for i in range(n)]}]}]
+
+    state = {'n': 1}
+    client = XrasApiClient(XrasApiConfig(enabled=True, api_key='test-only'))
+    client._get = lambda path, **_: (
+        [{'resourceId': 4242 + i, 'resourceRepositoryKey': key} for i in range(3)]
+        if path == '/v1/resources' else family(state['n']))
+    monkeypatch.setattr(XrasApiClient, 'from_environment', classmethod(lambda cls, *a, **k: client))
+    monkeypatch.setattr(xras_cache, 'cached_resources', lambda compute: compute())
+    baseline = get_baseline('xras_award_audit_fragment_route')
+    counts = {}
+    for n in (1, 3):
+        state['n'] = n
+        with route_count_queries() as stats:
+            response = auth_client.get(f'/allocations/xras_award_audit/{projcode}')
+        assert response.status_code == 200
+        assert response.get_data(as_text=True).count('Amount differs') == n
+        counts[n] = stats
+    assert counts[3].count <= baseline, (
+        f'Award audit fragment: {counts[3].count} queries > {baseline} baseline. '
+        f'{counts[3].summary()}')
+    assert counts[3].count == counts[1].count, (
+        f'not flat in awards: {counts[1].count} at 1, {counts[3].count} at 3')
+
+
+def test_xras_repost_wait_card_route(auth_client, app, committed_rows, route_count_queries):
+    """Re-post wait card: the measurement batches by table, so queries stay flat in episodes."""
+    from datetime import datetime, timedelta
+
+    from sam.integration.xras import XrasActionLog
+    from webapp.extensions import db
+
+    baseline = get_baseline("xras_repost_wait_card_route")
+    now = datetime.now()
+    counts = {}
+
+    def seed(first, n):
+        with app.app_context():
+            rows = []
+            for i in range(first, first + n):
+                rid = 8_900_000 + i
+                for when, status, http, msg in (
+                        (now - timedelta(days=3), 'failed', 422,
+                         'Cannot find contract for grant number "PERF-%04d" ("%04d")' % (i, i)),
+                        (now - timedelta(days=1), 'processed', 200, None)):
+                    row = XrasActionLog(
+                        received_time=when, remote_actor='XRAS', raw_payload='{}',
+                        status=status, http_status=http, action_type='New',
+                        request_number='PERF%04d' % i, action_id=rid, error_messages=msg)
+                    row.request_id = rid
+                    db.session.add(row)
+                    rows.append(row)
+            db.session.commit()
+            for row in rows:
+                committed_rows(row)
+
+    for total, (first, n) in ((5, (0, 5)), (25, (5, 20))):
+        seed(first, n)
+        with route_count_queries() as stats:
+            response = auth_client.get('/allocations/xras_repost_wait_fragment')
+        assert response.status_code == 200
+        assert response.get_data(as_text=True).count('PERF') >= min(total, 25)
+        counts[total] = stats
+    assert counts[25].count <= baseline, (
+        f'XRAS re-post wait card: {counts[25].count} queries > {baseline} baseline. '
+        f'{counts[25].summary()}')
+    assert counts[25].count == counts[5].count, (
+        f'not flat in episodes: {counts[5].count} at 5, {counts[25].count} at 25')

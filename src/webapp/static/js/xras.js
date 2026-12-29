@@ -138,3 +138,43 @@
         step(e.key === 'ArrowRight' ? 1 : -1);
     });
 })();
+
+/* The Re-post Wait section scans the action log, so it fetches only when it is
+ * open: on its first open, and on a window change (a change made while it was
+ * closed is picked up at the next open). */
+(function () {
+    'use strict';
+
+    var SECTION = 'xras-section-repostwait';
+
+    function card() { return document.getElementById('alloc-xras-repost-wait'); }
+
+    function fetchCard() {
+        var el = card();
+        if (!el) { return; }
+        htmx.trigger(el, 'xrasRepostWait');
+    }
+
+    document.addEventListener('htmx:afterSwap', function (e) {
+        if (e.target.id === 'alloc-xras-repost-wait') {
+            e.target.dataset.loaded = '1';
+            delete e.target.dataset.stale;
+        }
+    });
+
+    document.addEventListener('shown.bs.collapse', function (e) {
+        var el = card();
+        if (e.target.id === SECTION && el && (!el.dataset.loaded || el.dataset.stale)) {
+            fetchCard();
+        }
+    });
+
+    document.addEventListener('submit', function (e) {
+        if (!e.target || e.target.id !== 'xras-window-filters' || !card()) { return; }
+        if (document.getElementById(SECTION).classList.contains('show')) {
+            fetchCard();
+        } else {
+            card().dataset.stale = '1';
+        }
+    }, true);
+})();

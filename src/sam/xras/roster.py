@@ -158,6 +158,19 @@ def normalize_username(value) -> str:
                    if c.isspace() or '\u0020' <= c <= '\u007f')
 
 
+def _spellings(action) -> Dict[str, str]:
+    """``casefold -> first spelling`` over every ``roles[]`` username.
+
+    WARNING: SAM looks usernames up case-insensitively, so ``Wrenn`` and ``wrenn`` are
+    one person; counted as two PIs they blocked NCAR4491 (RC-41098).
+    """
+    first: Dict[str, str] = {}
+    for role in get_field(action, 'roles') or ():
+        username = normalize_username(get_field(role, 'username'))
+        first.setdefault(username.casefold(), username)
+    return first
+
+
 def _today() -> str:
     """``DateUtil.getDateAsString(DateUtil.NOW())``.
 
@@ -192,6 +205,7 @@ def roster_usernames(action) -> Tuple[str, ...]:
     the handler's decision, not this function's.
     """
     action_date = _wire_str(get_field(action, 'actionBeginDate'))
+    spelling = _spellings(action)
     names: List[str] = []
     for role in get_field(action, 'roles') or ():
         begin_date = _wire_str(get_field(role, 'beginDate'))
@@ -199,7 +213,7 @@ def roster_usernames(action) -> Tuple[str, ...]:
             continue
         if not _end_date_in_range(role, action_date):
             continue
-        username = normalize_username(get_field(role, 'username'))
+        username = spelling[normalize_username(get_field(role, 'username')).casefold()]
         if username not in names:
             names.append(username)
     return tuple(names)
@@ -221,6 +235,7 @@ def role_candidates(action, role_type: str, *, today: Optional[str] = None) -> T
     """
     current_date = today or _today()
     action_date = _wire_str(get_field(action, 'actionBeginDate'))
+    spelling = _spellings(action)
 
     candidates: List[str] = []
     for role in get_field(action, 'roles') or ():
@@ -242,7 +257,9 @@ def role_candidates(action, role_type: str, *, today: Optional[str] = None) -> T
             continue
         if not _end_date_in_range(role, action_date):
             continue
-        candidates.append(normalize_username(get_field(role, 'username')))
+        username = spelling[normalize_username(get_field(role, 'username')).casefold()]
+        if username not in candidates:
+            candidates.append(username)
     return tuple(candidates)
 
 

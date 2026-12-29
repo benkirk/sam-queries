@@ -11,74 +11,76 @@
 #}
 
 <div>
-    <table class="table table-sm table-hover align-middle mb-0">
-        <thead class="table-subtle">
-            <tr>
-                <th class="col-shrink">{{ sort_link('creation_time', 'Date') }}</th>
-                <th class="col-shrink">{{ sort_link('transaction_type', 'Type') }}</th>
-                <th class="col-shrink">{{ sort_link('projcode', 'Project') }}</th>
-                <th class="col-shrink">{{ sort_link('resource_name', 'Resource') }}</th>
-                <th class="col-shrink">{{ sort_link('facility', 'Facility') }}</th>
-                <th class="col-shrink">{{ sort_link('allocation_type', 'Alloc type') }}</th>
-                <th class="col-num">{{ sort_link('transaction_amount', 'Amount', align='text-end') }}</th>
-                <th class="col-shrink">{{ sort_link('username', 'Processed by') }}</th>
-                <th>Comment</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for r in rows %}
-            <tr class="cursor-pointer"
-                data-bs-toggle="modal" data-bs-target="#auditDetailsModal"
-                hx-get="{{ url_for('allocations_dashboard.transaction_details', transaction_id=r.transaction_id) }}"
-                hx-target="#auditDetailsModalBody"
-                hx-swap="innerHTML">
-                <td class="text-nowrap">
-                    {% if r.propagated %}
-                    <i class="fa-solid fa-code-branch text-muted me-1"
-                       title="Propagated from parent allocation"></i>
-                    {% endif %}
-                    {{ r.creation_time | fmt_date }}
-                </td>
-                <td>
-                    <span class="badge bg-secondary">{{ r.transaction_type }}</span>
-                </td>
-                <td>
-                    {{ project_link(r.projcode, can_view_projects, stop_propagation=True) }}
-                </td>
-                <td class="text-nowrap"
-                    title="{{ r.resource_name or '' }}">
-                    {{ r.resource_name or '—' }}
-                </td>
-                <td>{{ r.facility or '—' }}</td>
-                <td class="text-nowrap"
-                    title="{{ r.allocation_type or '' }}">
-                    {{ r.allocation_type or '—' }}
-                </td>
-                <td class="col-num">
-                    {% if r.transaction_amount is not none %}
-                        {{ r.transaction_amount | fmt_number }}
-                    {% else %}
-                        <span class="text-muted">—</span>
-                    {% endif %}
-                </td>
-                <td>
-                    {{ user_link(r.username, can_view_users, stop_propagation=True) }}
-                </td>
-                <td class="small text-muted cell-truncate"
-                    title="{{ r.transaction_comment or '' }}">
-                    {{ r.transaction_comment or '' }}
-                </td>
-            </tr>
-            {% else %}
-            <tr>
-                <td colspan="9" class="text-center text-muted py-4">
-                    <i class="fa-solid fa-inbox"></i>
-                    No transactions match the current filter.
-                </td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-subtle">
+                <tr>
+                    <th class="col-shrink">{{ sort_link('creation_time', 'Date') }}</th>
+                    <th class="col-shrink">{{ sort_link('transaction_type', 'Type') }}</th>
+                    <th class="col-shrink">{{ sort_link('projcode', 'Project') }}</th>
+                    <th class="col-shrink">{{ sort_link('resource_name', 'Resource') }}</th>
+                    <th class="col-shrink">{{ sort_link('facility', 'Facility') }}</th>
+                    <th class="col-shrink">{{ sort_link('allocation_type', 'Alloc type') }}</th>
+                    <th class="col-num">{{ sort_link('transaction_amount', 'Amount', align='text-end') }}</th>
+                    <th class="col-shrink">{{ sort_link('username', 'Processed by') }}</th>
+                    <th>Comment</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in rows %}
+                <tr class="cursor-pointer"
+                    data-bs-toggle="modal" data-bs-target="#auditDetailsModal"
+                    hx-get="{{ url_for('allocations_dashboard.transaction_details', transaction_id=r.transaction_id) }}"
+                    hx-target="#auditDetailsModalBody"
+                    hx-swap="innerHTML">
+                    <td class="text-nowrap">
+                        {% if r.propagated %}
+                        <i class="fa-solid fa-code-branch text-muted me-1"
+                           title="Propagated from parent allocation"></i>
+                        {% endif %}
+                        {{ r.creation_time | fmt_date }}
+                    </td>
+                    <td>
+                        <span class="badge bg-secondary">{{ r.transaction_type }}</span>
+                    </td>
+                    <td>
+                        {{ project_link(r.projcode, can_view_projects, stop_propagation=True) }}
+                    </td>
+                    <td class="text-nowrap"
+                        title="{{ r.resource_name or '' }}">
+                        {{ r.resource_name or '—' }}
+                    </td>
+                    <td>{{ r.facility or '—' }}</td>
+                    <td class="text-nowrap"
+                        title="{{ r.allocation_type or '' }}">
+                        {{ r.allocation_type or '—' }}
+                    </td>
+                    <td class="col-num">
+                        {% if r.transaction_amount is not none %}
+                            {{ r.transaction_amount | fmt_number }}
+                        {% else %}
+                            <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {{ user_link(r.username, can_view_users, stop_propagation=True) }}
+                    </td>
+                    <td class="small text-muted cell-truncate"
+                        title="{{ r.transaction_comment or '' }}">
+                        {{ r.transaction_comment or '' }}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="9" class="text-center text-muted py-4">
+                        <i class="fa-solid fa-inbox"></i>
+                        No transactions match the current filter.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
 
     {{ pagination(page, total, fragment_url, target_id, form_id, sort) }}
 </div>

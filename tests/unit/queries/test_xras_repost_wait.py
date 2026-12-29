@@ -288,3 +288,74 @@ def test_by_blocker_times_a_blocker_its_episode_hides(session):
     assert person['blockers_cleared'] >= 1 and person['blocker_a']['n'] >= 1
     assert person['sources'].get('users.creation_time', 0) >= 1
     assert person['blockers'] >= person['blockers_cleared']
+
+
+def _contract_statements(session):
+    from sqlalchemy import event
+    seen = []
+    engine = session.get_bind()
+
+    def spy(conn, cursor, statement, *a):
+        if 'FROM contract ' in statement or 'FROM contract\n' in statement:
+            seen.append(statement)
+    event.listen(engine, 'before_cursor_execute', spy)
+    try:
+        rw.repost_wait_episodes(session, since=SINCE, until=UNTIL)
+    finally:
+        event.remove(engine, 'before_cursor_execute', spy)
+    return seen
+
+
+def _refuse_grant(session, grant, core='1'):
+    r = rid()
+    post(session, h(0), 'failed', request_id=r, action_id=r,
+         errors_=[errors.cannot_find_contract(grant, core)])
+    return r
+
+
+def test_contract_lookups_do_not_grow_with_distinct_grants(session):
+    for _ in range(8):
+        _refuse_grant(session, next_seq('NOPE-'), f'{700000 + next_int("repost_core")}')
+    assert len(_contract_statements(session)) == 3
+
+
+def test_a_batched_exact_or_spaced_number_still_clears(session):
+    exact, spaced = next_seq('EXA-'), next_seq('SPC-')
+    r1, r2 = _refuse_grant(session, exact), _refuse_grant(session, spaced)
+    make_contract(session, contract_number=exact).creation_time = h(5)
+    make_contract(session, contract_number=spaced[:3] + ' ' + spaced[3:]).creation_time = h(6)
+    session.flush()
+    got = {e.request_id: e.cleared_at for e in episodes(session)}
+    assert (got[r1], got[r2]) == (h(5), h(6))
+
+
+def test_a_contract_added_under_another_prefix_clears_the_grant(session):
+    """Ingest accepts it by core number (``resolve_contract``), so the wait must too."""
+    core = f'{800000 + next_int("repost_core")}'
+    r = _refuse_grant(session, next_seq('GONE-'), core)
+    make_contract(session, contract_number='plr-' + core).creation_time = h(4)
+    session.flush()
+    assert one(session, r).cleared_at == h(4)
+
+
+def test_two_contracts_with_one_core_clear_nothing(session):
+    core = f'{800000 + next_int("repost_core")}'
+    r = _refuse_grant(session, next_seq('GONE-'), core)
+    for prefix in ('PLR-', 'AGS-'):
+        make_contract(session, contract_number=prefix + core).creation_time = h(4)
+    session.flush()
+    assert one(session, r).cleared_at is None
+
+
+@pytest.mark.parametrize('spellings', [
+    ('{p}-77', '{p}- 77'),
+    ('{p}-77', '{P}-77'),
+])
+def test_subjects_that_fold_to_one_number_all_clear(session, spellings):
+    prefix = next_seq('FOLD').replace('-', '')
+    a, b = (s.format(p=prefix, P=prefix.lower()) for s in spellings)
+    r1, r2 = _refuse_grant(session, a), _refuse_grant(session, b)
+    make_contract(session, contract_number=f'{prefix} -77').creation_time = h(5)
+    session.flush()
+    got = {e.request_id: e.cleared_at for e in episodes(session)}
+    assert (got[r1], got[r2]) == (h(5), h(5))

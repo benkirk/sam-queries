@@ -143,6 +143,21 @@ class TestRoleAssignment:
             act(role(PI_ROLE, 'alice'), role(PI_ROLE, 'bob')),
             PI_ROLE, today='2026-06-15') == ('alice', 'bob')
 
+    def test_a_case_only_duplicate_is_one_candidate(self):
+        """RC-41098: XRAS carried the lead as ``Wrenn`` and ``wrenn``. Username lookup is
+        case-insensitive, so it is one person; the first spelling wins."""
+        assert role_candidates(
+            act(role(PI_ROLE, 'Wrenn'), role(PI_ROLE, 'wrenn')),
+            PI_ROLE, today='2026-06-15') == ('Wrenn',)
+
+    def test_every_reading_spells_one_person_the_same_way(self):
+        """Callers union the roster with both candidate lists, so the spelling must
+        agree across them or one person splits in two."""
+        action = act(role('User', 'wrenn'), role(PI_ROLE, 'Wrenn'))
+        assert roster_usernames(action) == ('wrenn',)
+        assert role_candidates(action, PI_ROLE, today='2026-06-15') == ('wrenn',)
+        assert role_assignment_disagreements(action, today='2026-06-15') == ()
+
     def test_the_end_date_rule_is_the_rosters(self):
         action = act(role(PI_ROLE, 'alice', end='2026-05-31'),
                      action_begin='2026-06-01')
@@ -401,6 +416,20 @@ class TestResolveRoster:
         assert list(errs) == [
             f'Multiple PI roles are in range for this action: '
             f'{alice.username}, {bob.username}']
+
+    def test_a_case_only_duplicate_pi_is_not_ambiguous(self, session):
+        """RC-41098 (NCAR4491): the same lead added twice, differing only in case."""
+        from factories import make_user
+        pi = make_user(session)
+        errs = ActionErrors()
+        result = resolve_roster(session, act(
+            role(PI_ROLE, pi.username.upper()),
+            role(PI_ROLE, pi.username),
+        ), errs, today='2026-06-15')
+
+        assert not errs
+        assert result.pi == pi
+        assert result.members == (pi,)
 
     def test_two_current_allocation_managers_are_rejected_too(self, session):
         from factories import make_user

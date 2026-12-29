@@ -13,7 +13,7 @@ paths:
 
 # Dashboards, forms, htmx and static assets
 
-Loaded with dashboard routes, templates, static assets and form schemas. For new dashboard UI, also load the `wire-dashboard-feature` skill.
+Loaded with dashboard routes, templates, static assets and form schemas. For new dashboard UI, also load the `arc-toolkit:wire-dashboard-feature` skill.
 
 ## Patterns (§9-§11)
 
@@ -83,8 +83,8 @@ modal — Bootstrap fires the toggle on the open modal and hides it, so the
 control looks dead with nothing in the console. Openers live on the *card*
 (modal closed); in-modal controls only `hx-target` the body. A fragment that
 reaches for a host-page shell id is pinned in `HTMX_FRAGMENT_SHELL_DEPS`
-(`tests/unit/gates/test_modal_shell_contract.py`); the `wire-dashboard-feature` skill
-(`.claude/skills/`) carries the author-time checklist for wiring dashboard UI.
+(`tests/unit/gates/test_modal_shell_contract.py`); the `arc-toolkit:wire-dashboard-feature` skill
+(arc-toolkit plugin) carries the author-time checklist for wiring dashboard UI.
 
 **PUT (partial update) gating:** load with `partial=True`, then gate the
 updates dict on keys present in the original `request.form`, NOT on the loaded

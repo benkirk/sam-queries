@@ -310,7 +310,11 @@
                                         {%- if ps is none and action.would_succeed is not none -%}
                                         {%- set ps = 'rechecked' if action.would_succeed else 'failed' -%}
                                         {%- endif -%}
-                                        {{ verdict(ps, title=(action.reject_messages | join(' · ')) or none,
+                                        {%- set why = action.reject_messages | join(' · ') -%}
+                                        {%- if ps == 'manual' -%}
+                                        {%- set why = 'Needs hand-application' ~ (': ' ~ why if why else '') -%}
+                                        {%- endif -%}
+                                        {{ verdict(ps, title=why or none,
                                                    count=(action.reject_messages | length if ps == 'failed' else none)) }}
                                     </td>
                                 </tr>
