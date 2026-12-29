@@ -536,7 +536,9 @@ grants[]    : fundingAgency grantNumber programOfficerName programOfficerEmail p
 
 - `projcode` = `StringUtils.trimToNull(requestNumber)`.
 - **PI** = the first role with `roleType == "PI"` whose date window brackets `actionBeginDate`; the
-  same rule finds `"Allocation Manager"`.
+  same rule finds `"Allocation Manager"`. SAMuel rejects more than one such role
+  (`ambiguous_role`) instead of taking the first. Usernames that differ only in case are one
+  person, spelled as they first appear in `roles[]` (`src/sam/xras/roster.py`).
 - `ForgivingBooleanDeserializer` applies to **exactly one field**, `roles[].isAccountToBeCreated`:
   `null→false`, integer→`!= 0`, `t/true/y/yes`→true, `f/false/n/no/""`→false, anything else errors.
   All other booleans use Jackson defaults.

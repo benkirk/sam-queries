@@ -29,7 +29,7 @@ table, which several entries below promote from "shape + trigger" to a fuller de
 > - `extractors.py` has no logger and `outcome_reason` is never written on `processed`
 >   — § 2.4.
 > - The Feed-A preflight on the **CLI** path runs with an empty handler registry and
->   reports "would succeed" for everything — § 4, and Phase 0 of the new plan.
+>   reports "would succeed" for everything — fixed in Phase 0 of the new plan.
 
 ---
 
@@ -245,12 +245,11 @@ and the trigger arrives sooner.
 
 ### 2.6 Cutover-week hardening: siblings, not duplicates — tier A
 
-- **The retry question is closed — in docs, not yet in code.** Steven Peckins, 2026-08-11
+- **The retry question is closed.** Steven Peckins, 2026-08-11
   (`XRAS_CUTOVER_RUNBOOK.md` § 4): *POSTs are not automatically retried. They are
   triggered by a human — a user in xras_admin pushes a button.* So there is no retry loop
-  and no reason to answer `500`. The remaining work is a comment at the 422 emitter in
-  `webapp/api/xras/actions.py` citing that answer, so the next reader does not re-derive
-  it. (Issue #433's body predates the answer; updated 2026-08-23.)
+  and no reason to answer `500`; the 422 emitter in `webapp/api/xras/actions.py` cites this
+  section. (Issue #433's body predates the answer; updated 2026-08-23.)
 - **Surface siblings, and say "siblings".** `action_id` is stored and indexed for
   detection (`sam/integration/xras.py`) and **rendered nowhere** today. But it is not an
   identity key: `actionId` 388865 arrived twice with different bodies — `NCAR4236` failed,
@@ -308,19 +307,12 @@ not a flag." This section is that conversation's agenda:
 
 ## 4 · Paper cuts, recorded so they are not rediscovered
 
-All tier A. The first four are already noted in the playbook § 6 or the account-queue page;
-the last three were found in the 2026-08-23 research pass. Listed here because triage week
-is when each will be reached for:
+All tier A. Listed here because triage week is when each will be reached for:
 
 | | |
 |---|---|
-| `--status unmapped` unreachable | derive the `click.Choice` from `XRAS_ACTION_STATUSES`; give `unmapped` a style in `src/cli/xras/display.py` |
 | "What did this action write?" | the runbook's correlation query (action → `allocation_transaction` rows in the dispatch window), surfaced on the action detail modal instead of pasted into a SQL prompt |
 | `manual` rows have no "done" | a parked row worked by hand leaves no record. Cheapest honest fix: an event-style note ("applied by hand by X", timestamp) on the row — vocabulary shaped like `xras_activation_event`, not a status rewrite |
-| `replayed` docstring drift | `sam/integration/xras.py` documents a status the code never writes (`rechecked`); becomes actively confusing the day § 3 adds a real re-apply vocabulary |
-| Feed-A preflight on the CLI path | handlers register by import side effect, fired only by `webapp/api/xras/actions.py`; `sam-admin xras --accounts` never imports them, so every dispatch parks and `_validate` maps a parked result to **"would succeed"**. The playbook recommends that command. Fix + test in Phase 0 of [`XRAS_PUSH_READINESS.md`](implemented/XRAS_PUSH_READINESS.md) |
-| `manual` ≠ success | the same `_validate` discards the `DispatchResult`; a parked action shows green on the Accounts card too. Carry `preflight_status` on `ActionRef` and derive `would_succeed` from it |
-| Feed-B `ActionRef.action_type` | set from `requestType`, which `schemas/forms/xras.py` documents as not the action type; read the action's `actionType` |
 | Supplement or Extension after a Renewal | `latest_allocation` (legacy's `getLatestAllocation`, max end date) puts a Supplement filed on the old line after the Renewal posted onto the renewal's **future** window, and refuses an Extension to a date before that window's end ("Action end date before existing allocation end date"). Seen on XRAS-dev 2026-10-14 (`XRAS_DEV_PROBES.md` § 6.1, #20 and #15). The same rule sits in the adjustment and update handlers. Decide whether an action should target the window its action dates cover; until then the operator moves it by hand |
 
 ---
@@ -346,12 +338,12 @@ is when each will be reached for:
 Ranked by (value during triage week) ÷ (risk of building the wrong thing before real
 traffic is seen):
 
-1. **§ 1.3 remedy hints + the § 4 preflight fixes** (Phase 0 of
+1. **§ 1.3 remedy hints + the preflight fixes** (Phase 0 of
    [`XRAS_PUSH_READINESS.md`](implemented/XRAS_PUSH_READINESS.md)) — turns the playbook into the UI
    before the first real 422, and stops `--accounts` saying "would succeed" for everything.
 2. **§ 2.1 push-readiness** — the one surface that acts *before* a push is burned, and it
    covers Extensions and Supplements as well as News. Its verdicts are what § 2.2 pivots.
-3. **§ 2.6 sibling badge + the 422-site comment** — cutover-week safety; measures § 3.
+3. **§ 2.6 sibling badge** — cutover-week safety; measures § 3.
 4. **§ 1.2 cross-links** — an afternoon, pure navigation; the reverse link also carries the
    predicted verdict once § 2.1 exists.
 5. **§ 1.4 batch re-check + re-post artifact** — as soon as the first fixed-and-waiting
