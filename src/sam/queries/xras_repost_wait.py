@@ -216,13 +216,48 @@ def _stamp(episode: WaitEpisode, blocker: Blocker, when: Optional[datetime], sou
         blocker.cleared_at, blocker.source = when, source
 
 
+def _contract_creations(session: Session, episodes: Sequence[WaitEpisode]
+                        ) -> Dict[str, Optional[datetime]]:
+    """``{grant number: contract.creation_time}``, matched as ``resolve_contract`` does."""
+    # One statement per step (exact, squashed, core suffix), however many numbers.
+    from sam.projects.contracts import Contract, _squashed_number
+    from sam.xras.extractors import core_number_match
+
+    wanted = {b.subject: b.core for e in episodes for b in e.blockers
+              if b.kind == 'contract' and b.subject}
+    found: Dict[str, Optional[datetime]] = {}
+    if not wanted:
+        return found
+    for number, when in session.query(Contract.contract_number, Contract.creation_time).filter(
+            Contract.contract_number.in_(sorted(wanted))):
+        found[number] = when
+    missing = [n for n in wanted if n not in found and n.strip()]
+    if missing:
+        squashed: Dict[str, List[str]] = {}
+        for n in missing:
+            squashed.setdefault(_squashed_number(n), []).append(n)
+        for number, when in (session.query(Contract.contract_number, Contract.creation_time)
+                             .filter(func.upper(func.replace(Contract.contract_number, ' ', ''))
+                                     .in_(sorted(squashed)))
+                             .order_by(Contract.contract_id)):
+            for subject in squashed.get(_squashed_number(number), ()):
+                found.setdefault(subject, when)
+    cores = {n: core.lower() for n, core in wanted.items() if n not in found and core.strip()}
+    if cores:
+        rows = (session.query(Contract.contract_number, Contract.creation_time)
+                .filter(or_(*(core_number_match(c) for c in sorted(set(cores.values()))))).all())
+        for number, core in cores.items():
+            hits = [when for held, when in rows if held.lower().endswith(core)]
+            if len(hits) == 1:   # a tie is still refused as ambiguous
+                found[number] = hits[0]
+    return found
+
+
 def _clearings(session: Session, episodes: Sequence[WaitEpisode], until: datetime) -> None:
     from sam.core.account_requests import AccountRequest
     from sam.core.organizations import MnemonicCode
     from sam.core.users import User
     from sam.integration.xras import XrasRemediationEvent
-    from sam.projects.contracts import Contract
-    from sam.xras.extractors import contract_candidates
 
     people = {b.subject for e in episodes for b in e.blockers
               if b.kind in ('placeholder', 'person') and b.subject}
@@ -253,7 +288,7 @@ def _clearings(session: Session, episodes: Sequence[WaitEpisode], until: datetim
     overrides = _overrides(session, episodes)
     codes = _new_mnemonic_codes(session, episodes, until)
 
-    contracts: Dict[str, Optional[datetime]] = {}
+    contracts = _contract_creations(session, episodes)
     for e in episodes:
         for b in e.blockers:
             if b.kind in ('placeholder', 'person'):
@@ -286,13 +321,7 @@ def _clearings(session: Session, episodes: Sequence[WaitEpisode], until: datetim
                     for when in overrides.get(('ignore_contract', key), ()):
                         _stamp(e, b, when, 'override.ignore_contract', until)
             if b.kind == 'contract' and b.subject:
-                if b.subject not in contracts:
-                    row = Contract.get_by_number(session, b.subject)
-                    if row is None and b.core:
-                        found = contract_candidates(session, b.core)
-                        row = found[0] if len(found) == 1 else None
-                    contracts[b.subject] = row.creation_time if row is not None else None
-                _stamp(e, b, contracts[b.subject], 'contract.creation_time', until)
+                _stamp(e, b, contracts.get(b.subject), 'contract.creation_time', until)
 
 
 def _roster_events(session: Session, episodes: Sequence[WaitEpisode]) -> Dict[int, List]:

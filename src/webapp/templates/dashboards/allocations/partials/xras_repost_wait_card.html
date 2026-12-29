@@ -1,0 +1,199 @@
+{% from 'dashboards/fragments/xras_bits.html' import attention, empty_state, queue_badges, request_link, section_label, tag, type_label with context %}
+{#
+  Re-post wait: how long a refused XRAS post waited for the post that applied it.
+  Context: all_time, report (sam.queries.xras_repost_wait.repost_wait_report, with episodes),
+  applied (newest first, capped), applied_total, configured.
+  Hours throughout; a blocker is shown by kind only, never by who or what it named.
+#}
+{% set o = report.overall %}
+<div class="card mb-3">
+    <div class="card-header d-flex align-items-center flex-wrap gap-2">
+        <strong>Re-post Wait</strong>
+        {{ queue_badges(o.episodes, 'episodes') }}
+        <span class="small text-muted ms-auto">first refusals {{ 'up to' if all_time else (report.since | fmt_date ~ ' to') }} {{ report.until | fmt_date }}</span>
+    </div>
+
+    {% if not o.episodes %}
+    <div class="card-body">
+    {% call empty_state('No episodes first refused in this window.') %}
+        This reads the action log only and counts episodes by their first refusal, so an
+        empty list <strong>does not mean nothing is waiting</strong>: a request first refused
+        before the window, applied or still waiting, is not here. Widen the window.
+    {% endcall %}
+    </div>
+    {% else %}
+    <div class="card-body pb-0">
+        {{ section_label('Wait by phase (hours)') }}
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0 align-middle xras-table">
+            <thead class="table-subtle">
+                <tr>
+                    <th>Phase</th>
+                    <th class="col-num">Episodes</th>
+                    <th class="col-num">Median</th>
+                    <th class="col-num">p90</th>
+                    <th class="col-num">Max</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for label, g, title in [
+                    ('Refused to cleared', o.a, 'First refusal until the last blocker was cleared in SAM'),
+                    ('Cleared to applied', o.b, 'Blocker cleared until the post that applied the action'),
+                    ('Refused to applied', o.c, 'First refusal until the post that applied the action')] %}
+                <tr>
+                    <td title="{{ title }}">{{ label }}</td>
+                    <td class="col-num">{{ g.n | fmt_number }}</td>
+                    <td class="col-num">{{ g.median_h | fmt_amount }}</td>
+                    <td class="col-num">{{ g.p90_h | fmt_amount }}</td>
+                    <td class="col-num">{{ g.max_h | fmt_amount }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="card-body border-bottom py-2 small">
+        <span title="Episodes whose every blocker has a clearing signal in SAM; the rest count in the total only">
+            Cleared time known for {{ o.a.n | fmt_number }} of {{ o.episodes | fmt_number }} episodes
+            ({{ (o.a.n / o.episodes * 100) | fmt_pct }})</span>
+        <span class="text-muted">&middot; {{ o.applied | fmt_number }} applied, {{ o.waiting | fmt_number }} still waiting
+            &middot; linked by action id {{ report.linked_by.action_id | fmt_number }}, request id {{ report.linked_by.request_id | fmt_number }}</span>
+    </div>
+
+    <div class="card-body pb-0">
+        {{ section_label('By action type (hours)') }}
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0 align-middle xras-table">
+            <thead class="table-subtle">
+                <tr>
+                    <th>Action</th>
+                    <th class="col-num">Episodes</th>
+                    <th class="col-num">Applied</th>
+                    <th class="col-num">Waiting</th>
+                    <th class="col-num">Cleared&nbsp;median</th>
+                    <th class="col-num">Total&nbsp;median</th>
+                    <th class="col-num">Total&nbsp;p90</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for name, g in report.by_action_type.items() %}
+                <tr>
+                    <td>{{ type_label(name if name != '?' else '') }}</td>
+                    <td class="col-num">{{ g.episodes | fmt_number }}</td>
+                    <td class="col-num">{{ g.applied | fmt_number }}</td>
+                    <td class="col-num">{{ g.waiting | fmt_number }}</td>
+                    <td class="col-num">{{ g.a.median_h | fmt_amount }}</td>
+                    <td class="col-num">{{ g.c.median_h | fmt_amount }}</td>
+                    <td class="col-num">{{ g.c.p90_h | fmt_amount }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card-body pb-0">
+        {{ section_label('By blocker (each kind timed on its own)') }}
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0 align-middle xras-table">
+            <thead class="table-subtle">
+                <tr>
+                    <th class="col-shrink">Blocker</th>
+                    <th class="col-num">Episodes</th>
+                    <th class="col-num">Blockers</th>
+                    <th class="col-num">Cleared</th>
+                    <th class="col-num">Refused&nbsp;to&nbsp;cleared</th>
+                    <th class="cell-truncate">Signals</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for kind, g in report.by_blocker.items() %}
+                {% set signals = g.sources.items() | map('join', ' ') | join(', ') %}
+                <tr>
+                    <td class="col-shrink">{{ tag(kind) }}</td>
+                    <td class="col-num">{{ g.episodes | fmt_number }}</td>
+                    <td class="col-num">{{ g.blockers | fmt_number }}</td>
+                    <td class="col-num">{{ g.blockers_cleared | fmt_number }}</td>
+                    <td class="col-num" title="Median hours, {{ g.blocker_a.n | fmt_number }} cleared">{{ g.blocker_a.median_h | fmt_amount }}</td>
+                    <td class="cell-truncate text-muted" title="{{ signals }}">{{ signals or '—' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% set w = report.waiting %}
+    {% if w.count %}
+    <div class="card-body pb-0">
+        {{ section_label('Oldest still waiting (hours)') }}
+        <p class="small text-muted mb-2">
+            Episodes first refused in the window only: {{ w.count | fmt_number }} waiting, median age {{ w.age.median_h | fmt_amount }};
+            {{ w.cleared_not_reposted | fmt_number }} cleared in SAM but not re-posted (median {{ w.since_cleared.median_h | fmt_amount }} since).
+        </p>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0 align-middle xras-table">
+            <thead class="table-subtle">
+                <tr>
+                    <th class="col-shrink">Request</th>
+                    <th class="col-shrink">Action</th>
+                    <th>Blockers</th>
+                    <th class="col-num">Age</th>
+                    <th class="col-num">Since&nbsp;cleared</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for e in w.oldest %}
+                <tr>
+                    <td class="text-nowrap">{{ request_link(e.request_number, configured) }}</td>
+                    <td class="text-nowrap">{{ type_label(e.action_type) }}</td>
+                    <td>{% for b in e.blockers %}{{ tag(b.kind) }} {% endfor %}
+                        {%- if e.hours.since_cleared is not none %}{{ attention('Cleared, not re-posted') }}{% endif %}</td>
+                    <td class="col-num">{{ e.hours.age | fmt_amount }}</td>
+                    <td class="col-num">{{ e.hours.since_cleared | fmt_amount }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
+    {% if applied %}
+    <div class="card-body pb-0">
+        {{ section_label('Applied episodes (hours)') }}
+        <p class="small text-muted mb-2">Newest first, latest {{ applied | length | fmt_number }} of {{ applied_total | fmt_number }}.</p>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0 align-middle xras-table">
+            <thead class="table-subtle">
+                <tr>
+                    <th class="col-shrink">Request</th>
+                    <th class="col-shrink">Action</th>
+                    <th>Blockers</th>
+                    <th class="col-num">Refusals</th>
+                    <th class="col-num">Cleared</th>
+                    <th class="col-num">Re&#8209;post</th>
+                    <th class="col-num">Total</th>
+                    <th class="col-shrink">Applied</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for e in applied %}
+                <tr>
+                    <td class="text-nowrap">{{ request_link(e.request_number, configured) }}</td>
+                    <td class="text-nowrap">{{ type_label(e.action_type) }}</td>
+                    <td>{% for b in e.blockers %}{{ tag(b.kind) }} {% endfor %}</td>
+                    <td class="col-num">{{ e.refusals | fmt_number }}</td>
+                    <td class="col-num" title="First refusal until blocker cleared">{{ e.hours.a | fmt_amount }}</td>
+                    <td class="col-num" title="Blocker cleared until applied">{{ e.hours.b | fmt_amount }}</td>
+                    <td class="col-num" title="First refusal until applied">{{ e.hours.c | fmt_amount }}</td>
+                    <td class="text-nowrap" title="{{ e.applied_at | fmt_date(fmt='%Y-%m-%d %H:%M:%S') }}">{{ e.applied_at | fmt_date }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+    {% endif %}
+</div>
