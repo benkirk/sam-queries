@@ -160,9 +160,8 @@ class TestIdentityUnblockStrip:
                                    'request_number': 'EXAM0001',
                                    'action_type': 'Supplement',
                                    'status': 'Approved', 'received_time': None,
-                                   # Relative: the strip drops rows older than the 120-day window.
-                                   'submit_date': (datetime.now() - timedelta(days=7)
-                                                   ).strftime('%Y-%m-%d'),
+                                   'submit_date': (datetime.now() - timedelta(days=10)
+                                                   ).date().isoformat(),
                                    'source': 'reports', 'would_succeed': None,
                                    'preflight_status': None,
                                    'reject_messages': []}]}]})
