@@ -149,10 +149,8 @@ def _blockers(messages: Iterable[str]) -> List[Blocker]:
 
 
 def repost_wait_episodes(session: Session, *, since: datetime,
-                         until: Optional[datetime] = None,
-                         scan_contracts: bool = True) -> List[WaitEpisode]:
+                         until: Optional[datetime] = None) -> List[WaitEpisode]:
     """Every episode whose first refusal falls in ``[since, until]``, oldest first."""
-    # scan_contracts=False skips the per-number suffix scan of ``contract`` (web path).
     from sam.queries.xras_actions import split_error_messages
     from sam.queries.xras_request_tickets import refused_posts
     until = until or datetime.now()
@@ -203,7 +201,7 @@ def repost_wait_episodes(session: Session, *, since: datetime,
                     'action_id' if hit.action_id in ids else 'request_id'),
                 projcode=hit.projcode_result if hit else None))
     episodes = [e for e in episodes if e.first_refused >= since]
-    _clearings(session, episodes, until, scan_contracts)
+    _clearings(session, episodes, until)
     _tickets(session, episodes)
     return sorted(episodes, key=lambda e: (e.first_refused, e.request_id or 0))
 
@@ -218,12 +216,12 @@ def _stamp(episode: WaitEpisode, blocker: Blocker, when: Optional[datetime], sou
         blocker.cleared_at, blocker.source = when, source
 
 
-def _contract_creations(session: Session, episodes: Sequence[WaitEpisode],
-                        scan_core: bool) -> Dict[str, Optional[datetime]]:
-    """``{grant number: contract.creation_time}`` from one exact IN and one squashed IN."""
-    # scan_core adds a suffix LIKE per number, a table scan each: the CLI only.
+def _contract_creations(session: Session, episodes: Sequence[WaitEpisode]
+                        ) -> Dict[str, Optional[datetime]]:
+    """``{grant number: contract.creation_time}``, matched as ``resolve_contract`` does."""
+    # One statement per step (exact, squashed, core suffix), however many numbers.
     from sam.projects.contracts import Contract, _squashed_number
-    from sam.xras.extractors import contract_candidates
+    from sam.xras.extractors import core_number_match
 
     wanted = {b.subject: b.core for e in episodes for b in e.blockers
               if b.kind == 'contract' and b.subject}
@@ -244,17 +242,18 @@ def _contract_creations(session: Session, episodes: Sequence[WaitEpisode],
                              .order_by(Contract.contract_id)):
             for subject in squashed.get(_squashed_number(number), ()):
                 found.setdefault(subject, when)
-    if scan_core:
-        for number, core in wanted.items():
-            if number not in found and core:
-                hits = contract_candidates(session, core)
-                if len(hits) == 1:
-                    found[number] = hits[0].creation_time
+    cores = {n: core.lower() for n, core in wanted.items() if n not in found and core.strip()}
+    if cores:
+        rows = (session.query(Contract.contract_number, Contract.creation_time)
+                .filter(or_(*(core_number_match(c) for c in sorted(set(cores.values()))))).all())
+        for number, core in cores.items():
+            hits = [when for held, when in rows if held.lower().endswith(core)]
+            if len(hits) == 1:   # a tie is still refused as ambiguous
+                found[number] = hits[0]
     return found
 
 
-def _clearings(session: Session, episodes: Sequence[WaitEpisode], until: datetime,
-               scan_contracts: bool = True) -> None:
+def _clearings(session: Session, episodes: Sequence[WaitEpisode], until: datetime) -> None:
     from sam.core.account_requests import AccountRequest
     from sam.core.organizations import MnemonicCode
     from sam.core.users import User
@@ -289,7 +288,7 @@ def _clearings(session: Session, episodes: Sequence[WaitEpisode], until: datetim
     overrides = _overrides(session, episodes)
     codes = _new_mnemonic_codes(session, episodes, until)
 
-    contracts = _contract_creations(session, episodes, scan_contracts)
+    contracts = _contract_creations(session, episodes)
     for e in episodes:
         for b in e.blockers:
             if b.kind in ('placeholder', 'person'):
@@ -473,13 +472,11 @@ def _blocker_group(episodes: Sequence[WaitEpisode], kind: str) -> Dict[str, Any]
 
 def repost_wait_report(session: Session, *, since: datetime,
                        until: Optional[datetime] = None,
-                       include_episodes: bool = False,
-                       scan_contracts: bool = True) -> Dict[str, Any]:
+                       include_episodes: bool = False) -> Dict[str, Any]:
     """The rollup: overall, per action type, per blocker kind (an episode counts under
     each kind it had), and the still-waiting set split by whether SAM saw it cleared."""
     until = until or datetime.now()
-    episodes = repost_wait_episodes(session, since=since, until=until,
-                                    scan_contracts=scan_contracts)
+    episodes = repost_wait_episodes(session, since=since, until=until)
     by_type: Dict[str, List[WaitEpisode]] = {}
     by_kind: Dict[str, List[WaitEpisode]] = {}
     for e in episodes:

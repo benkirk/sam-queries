@@ -157,16 +157,10 @@ class TestWindow:
         assert seen['since'] == datetime(2031, 3, 1)
         assert seen['until'].date().isoformat() == '2031-03-31'
 
-    def test_the_scan_fallbacks_are_off_and_subjects_never_reach_the_page(
+    def test_subjects_never_reach_the_page(
             self, auth_client, monkeypatch):
-        seen = {}
-
-        def fake(session, **kw):
-            seen.update(kw)
-            return _report([_episode(1)], [_episode(50, applied=False)])
-        monkeypatch.setattr(ROUTE, fake)
+        _stub(monkeypatch, _report([_episode(1)], [_episode(50, applied=False)]))
         body = auth_client.get(URL).get_data(as_text=True)
-        assert seen['scan_contracts'] is False
         assert 'secret-subject' not in body
 
     def test_an_open_ended_window_says_all_time(self, auth_client, monkeypatch):

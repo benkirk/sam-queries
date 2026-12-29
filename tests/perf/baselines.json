@@ -315,6 +315,6 @@
     },
     "xras_repost_wait_card_route": {
         "queries": 22,
-        "notes": "measured 17 (2026-12-20, MySQL) at both 5 and 25 episodes with distinct real-format contract blockers (90 before the contract lookups were batched): the signed-in user, the refused and the applying posts, the NUSD tickets, and the clearing sources, of which the contract lookup is one exact IN and one squashed IN, with the per-number suffix scan off in the web path. Flat in episodes; the card makes no XRAS call"
+        "notes": "measured 18 (2026-12-29, MySQL) at both 5 and 25 episodes with distinct real-format contract blockers (90 with a lookup per number): the signed-in user, the refused and the applying posts, the NUSD tickets, and the clearing sources, of which the contract lookup is one exact IN, one squashed IN and one core-suffix OR. Flat in episodes; the card makes no XRAS call"
     }
 }

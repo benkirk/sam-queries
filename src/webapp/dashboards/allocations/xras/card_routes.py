@@ -417,7 +417,7 @@ def xras_repost_wait_fragment():
     window = _parse_activity_window(request.args)
     report = repost_wait_report(
         db.session, since=window['since'] or datetime(1970, 1, 1),
-        until=window['until'] or datetime.now(), include_episodes=True, scan_contracts=False)
+        until=window['until'] or datetime.now(), include_episodes=True)
     for episode in (*report['episodes'], *report['waiting']['oldest']):
         episode['blockers'] = [{'kind': b['kind']} for b in episode['blockers']]
     applied = sorted((e for e in report['episodes'] if e['applied_at']),

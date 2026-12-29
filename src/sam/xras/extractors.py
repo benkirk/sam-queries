@@ -732,6 +732,12 @@ _LIKE_ESCAPE = str.maketrans({'\\': r'\\', '%': r'\%', '_': r'\_'})
 _MAX_CONTRACT_CANDIDATES = 25
 
 
+def core_number_match(core: str):
+    """The SQL criterion "contract number ends in *core*", wildcards escaped."""
+    suffix = core.translate(_LIKE_ESCAPE)
+    return ci_like(Contract.contract_number, f'%{suffix}', escape='\\')
+
+
 def contract_candidates(session, core: str) -> List[Contract]:
     """Every contract whose number ends in *core* — legacy's suffix match, escaped and capped.
 
@@ -744,9 +750,8 @@ def contract_candidates(session, core: str) -> List[Contract]:
     # then named in `ambiguous_contract` and stored in `error_messages`. Never an
     # injection — SQLAlchemy binds the parameter — but a third-party broker should
     # not get to choose how many rows this returns. Escaped and capped.
-    suffix = core.translate(_LIKE_ESCAPE)
     return (session.query(Contract)
-            .filter(ci_like(Contract.contract_number, f'%{suffix}', escape='\\'))
+            .filter(core_number_match(core))
             .order_by(Contract.contract_id)
             .limit(_MAX_CONTRACT_CANDIDATES)
             .all())
