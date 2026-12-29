@@ -49,6 +49,16 @@ class Award:
     action_ids: List[int] = field(default_factory=list)
     action_types: List[str] = field(default_factory=list)
     approximate: bool = False
+    begin_known: bool = True
+    end_known: bool = True
+
+    @property
+    def shown_begin(self) -> Optional[date]:
+        return self.begin if self.begin_known else None
+
+    @property
+    def shown_end(self) -> Optional[date]:
+        return self.end if self.end_known else None
 
 
 @dataclass
@@ -145,9 +155,15 @@ def fold_awards(lines: Sequence[Mapping[str, Any]]) -> List[Award]:
         if kind in _DATING:
             # Extension walks every account, not resources[] (handlers/extension.py).
             for award in awards.values():
+                # A rejected Extension's end still lands here, so a later Renewal's overlap
+                # check can use an end SAM never took.
                 award.end = end or award.end
+                # Extension writes its end onto the latest allocation; Date Adjustment
+                # is not serviced.
+                award.end_known |= bool(end) and kind == 'Extension'
                 if kind == 'Date Adjustment':
                     award.begin = begin or award.begin
+                    award.approximate = True
                 award.action_ids.append(action.get('actionId'))
                 award.action_types.append(kind)
             continue
@@ -168,17 +184,26 @@ def fold_awards(lines: Sequence[Mapping[str, Any]]) -> List[Award]:
                     if award.end and end < award.end:
                         continue
                     award.end = max(end, award.end or end)
+                    award.end_known = True
                     if line.get('comments') != CONTINGENT_RESOURCE_COMMENT:
                         award.amount += amount
                 else:
                     award = awards[rid] = Award(projcode, rid, resource_label(line, rid),
                                                 units=line.get('resourceUnits') or '',
-                                                amount=amount, begin=begin, end=end)
+                                                amount=amount, begin=begin, end=end,
+                                                approximate=bool(award and (
+                                                    not (award.begin_known and award.end_known)
+                                                    or 'Date Adjustment' in award.action_types)))
             elif kind in _INCREMENT:
                 if award is None:
+                    # Only when SAM holds no allocation (latest_allocation is None), which the fold
+                    # cannot see. Supplement/Adjustment then create from the processing day to a
+                    # project-history end, so the action's window folds but is not compared.
+                    own_dates = kind == 'Transfer'
                     award = awards[rid] = Award(projcode, rid, resource_label(line, rid),
                                                 units=line.get('resourceUnits') or '',
-                                                begin=begin, end=end)
+                                                begin=begin, end=end, approximate=not own_dates,
+                                                begin_known=own_dates, end_known=own_dates)
                 award.amount += amount
                 award.approximate |= kind == 'Transfer'
             else:
@@ -202,11 +227,12 @@ def _best_allocation(allocations, award: Award, today: date):
     """The allocation whose window overlaps the award's most; ``None`` when nothing overlaps."""
     if not allocations:
         return None
-    if award.begin is None and award.end is None:
+    a_begin, a_end = award.begin, award.end
+    if a_begin is None and a_end is None:
         current = [a for a in allocations if _overlap_days(a, today, today) >= 0]
         return max(current or allocations, key=lambda a: a.start_date)
-    best = max(allocations, key=lambda a: (_overlap_days(a, award.begin, award.end), a.start_date))
-    return best if _overlap_days(best, award.begin, award.end) >= 0 else None
+    best = max(allocations, key=lambda a: (_overlap_days(a, a_begin, a_end), a.start_date))
+    return best if _overlap_days(best, a_begin, a_end) >= 0 else None
 
 
 def _landed_as(session, numbers: Iterable[str]) -> Dict[str, str]:
@@ -283,8 +309,8 @@ def audit_awards(session, payloads: Iterable[Mapping[str, Any]],
                 continue
             row = AuditRow(projcode=number, xras_resource=award.resource_label,
                            sam_resource=resource.resource_name if resource else None,
-                           issues=[], xras_amount=award.amount, xras_begin=award.begin,
-                           xras_end=award.end, units=award.units,
+                           issues=[], xras_amount=award.amount, xras_begin=award.shown_begin,
+                           xras_end=award.shown_end, units=award.units,
                            action_ids=list(award.action_ids))
             out.append(row)
             if award.approximate:
@@ -313,10 +339,10 @@ def audit_awards(session, payloads: Iterable[Mapping[str, Any]],
             if abs((alloc.amount or 0.0) - award.amount) > AMOUNT_TOLERANCE:
                 row.issues.append('amount_differs')
             # The create branch clamps an early begin to the commission date, silently.
-            if award.begin and row.sam_begin != clamp_start_to_commission(
-                    resource, datetime.combine(award.begin, time.min)).date():
+            if award.shown_begin and row.sam_begin != clamp_start_to_commission(
+                    resource, datetime.combine(award.shown_begin, time.min)).date():
                 row.issues.append('begin_differs')
-            if award.end and row.sam_end != award.end:
+            if award.shown_end and row.sam_end != award.shown_end:
                 row.issues.append('end_differs')
         if project is not None:
             out.extend(_sam_only(project, number, held, mapped_ids - claimed, today))
