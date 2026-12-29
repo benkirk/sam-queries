@@ -160,7 +160,8 @@ class TestIdentityUnblockStrip:
                                    'request_number': 'EXAM0001',
                                    'action_type': 'Supplement',
                                    'status': 'Approved', 'received_time': None,
-                                   'submit_date': '2026-08-20',
+                                   'submit_date': (datetime.now() - timedelta(days=10)
+                                                   ).date().isoformat(),
                                    'source': 'reports', 'would_succeed': None,
                                    'preflight_status': None,
                                    'reject_messages': []}]}]})
