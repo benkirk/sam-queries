@@ -99,12 +99,12 @@ def _sam_only(resource, amount):
                     issues=['sam_only'], sam_amount=amount)
 
 
-def _synthetic(auth_client, monkeypatch, rows):
+def _synthetic(auth_client, monkeypatch, rows, **audit):
     """The fragment's body for an audit that is exactly *rows*."""
     _serve(monkeypatch, _client([{'requestNumber': 'EXAM0001'}],
                                 [{'resourceId': RID, 'resourceRepositoryKey': 1}]))
     monkeypatch.setattr(modals, 'audit_awards', lambda *a, **k: AwardAudit(
-        rows=rows, today=datetime.now().date()))
+        rows=rows, today=datetime.now().date(), **audit))
     return auth_client.get(URL.format('EXAM0001')).get_data(as_text=True)
 
 
@@ -228,6 +228,17 @@ class TestRender:
         body = auth_client.get(URL.format('EXAM0001')).get_data(as_text=True)
         assert 'Retired resources were skipped' in body
         assert 'holds no award for EXAM0001 to compare' not in body
+
+    @pytest.mark.parametrize('skipped, words', [
+        (0, None),
+        (1, '1 award on retired resources was not compared.'),
+        (2, '2 awards on retired resources were not compared.'),
+    ])
+    def test_a_match_says_what_it_skipped(self, auth_client, monkeypatch, skipped, words):
+        body = _synthetic(auth_client, monkeypatch, [_award('Derecho', 10, 10)],
+                          retired_skipped=skipped)
+        assert 'The award matches SAM.' in body
+        assert (words in body) if words else ('retired resources' not in body)
 
     def test_a_truncated_read_does_not_list_sam_only_rows(self, auth_client, monkeypatch):
         _serve(monkeypatch, _client([{'requestNumber': 'EXAM0001'}],

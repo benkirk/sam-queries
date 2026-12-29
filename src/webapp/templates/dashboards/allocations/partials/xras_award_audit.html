@@ -71,6 +71,10 @@
 {{ award_table(notes) }}
 {% endif %}
 
+{% if awards and audit.retired_skipped %}
+<p class="small text-muted">{{ audit.retired_skipped | fmt_plural('award') }} on retired resources {{ 'was' if audit.retired_skipped == 1 else 'were' }} not compared.</p>
+{% endif %}
+
 {% if approximate %}
 <p class="small text-muted">{{ approximate | length | fmt_plural('award') }} {{ 'is' if approximate | length == 1 else 'are' }} approximate: dates are predicted, or
     decided when SAM creates the allocation, so a date difference there can be expected.</p>
