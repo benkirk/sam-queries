@@ -116,10 +116,10 @@ def _digits(number: str) -> str:
 
 
 def _person_field(r: _Reconciler, session, user: User, record: PersonRecord, d: Discrepancy,
-                  now: datetime, on_reactivate) -> None:
+                  now: datetime, on_reactivate, source: str = 'directory') -> None:
     if d.category == 'active':
         def flip():
-            closed_at = apply_active_transition(user, record.active, now)
+            closed_at = apply_active_transition(user, record.active, now, source=source)
             if closed_at is not None and on_reactivate is not None:
                 on_reactivate(user, closed_at)
         r.apply(d, flip)
@@ -220,7 +220,8 @@ def _collaboration(r: _Reconciler, session, user: User, record: PersonRecord,
 
 def reconcile_person(session, user: Optional[User], record: Optional[PersonRecord], *,
                      config: DirectoryConfig, key: str = '', now: Optional[datetime] = None,
-                     dry_run: bool = False, on_reactivate=None) -> ReconcileResult:
+                     dry_run: bool = False, on_reactivate=None,
+                     source: str = 'directory') -> ReconcileResult:
     """Bring one user's own fields, positions and collaborations to the record, per lever."""
     now = now or datetime.now()
     key = key or (user.username if user is not None else (str(record.upid) if record else ''))
@@ -233,7 +234,7 @@ def reconcile_person(session, user: Optional[User], record: Optional[PersonRecor
         return r.result(key, report)
     for d in report.discrepancies:
         if d.kind == 'person':
-            _person_field(r, session, user, record, d, now, on_reactivate)
+            _person_field(r, session, user, record, d, now, on_reactivate, source)
         elif d.kind == 'position':
             _position(r, session, user, record, d)
         elif d.kind == 'collaboration':
@@ -336,14 +337,14 @@ def reconcile_group(session, gid: int, record: Optional[GroupRecord], *, config:
 
 def reconcile_record(session, kind: str, key, record, *, config: DirectoryConfig,
                      now: Optional[datetime] = None, dry_run: bool = False,
-                     on_reactivate=None) -> Optional[ReconcileResult]:
+                     on_reactivate=None, source: str = 'directory') -> Optional[ReconcileResult]:
     """Load SAM's side by ``key`` (upid, organization id, institution id or gid) and reconcile it to ``record``."""
     if key is None:
         return None
     if kind == 'person':
         user = User.get_by_upid(session, key)
         return reconcile_person(session, user, record, config=config, now=now, dry_run=dry_run,
-                                on_reactivate=on_reactivate)
+                                on_reactivate=on_reactivate, source=source)
     if kind == 'organization':
         return reconcile_organization(session, session.get(Organization, key), record,
                                       config=config, dry_run=dry_run)
@@ -357,14 +358,15 @@ def reconcile_record(session, kind: str, key, record, *, config: DirectoryConfig
 
 def reconcile_from_directory(session, kind: str, key, *, reader: DirectoryReader,
                              config: DirectoryConfig, now: Optional[datetime] = None,
-                             dry_run: bool = False, on_reactivate=None) -> Optional[ReconcileResult]:
+                             dry_run: bool = False, on_reactivate=None,
+                             source: str = 'directory') -> Optional[ReconcileResult]:
     """Read ``key`` from the directory, then :func:`reconcile_record`. Raises ``DirectoryUnavailable``."""
     reads = {'person': reader.person, 'organization': reader.organization,
              'institution': reader.institution, 'group': reader.group}
     if kind not in reads or key is None:
         return None
     return reconcile_record(session, kind, key, reads[kind](key), config=config, now=now,
-                            dry_run=dry_run, on_reactivate=on_reactivate)
+                            dry_run=dry_run, on_reactivate=on_reactivate, source=source)
 
 
 def log_result(result: ReconcileResult, key, *, by: str = '') -> None:

@@ -111,7 +111,8 @@ def _directory_check(kind, data, key):
         with management_transaction(db.session):
             applied = reconcile_record(db.session, kind, data.get(_SYNC_KEYS[kind]),
                                        result.record, config=config,
-                                       on_reactivate=restore_hook())
+                                       on_reactivate=restore_hook('directory'),
+                                       source='directory')
         if applied is not None:
             log_result(applied, key)
     except Exception as exc:
@@ -148,11 +149,11 @@ def put_gid_allocation():
     return _apply(GidAllocationSyncInput, sync.sync_gid_allocation)
 
 
-def restore_hook():
+def restore_hook(source: str = 'ldapsync'):
     """The undo of a finished deactivation, when ``LDAPSYNC_RESTORE_ON_REACTIVATE`` is on."""
     return restore_on_reactivate(
         db.session, enabled=bool(current_app.config.get('LDAPSYNC_RESTORE_ON_REACTIVATE')),
-        within_days=current_app.config.get('LDAPSYNC_RESTORE_WINDOW_DAYS', 90))
+        within_days=current_app.config.get('LDAPSYNC_RESTORE_WINDOW_DAYS', 90), source=source)
 
 
 @_put('user')

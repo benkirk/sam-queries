@@ -82,7 +82,7 @@ def htmx_user_directory_apply(username):
                   lambda record, result: dict(sam_user=sam_user, panel=person_panel(
                       db.session, sam_user, record=record, applied=result)),
                   config=DirectoryConfig.from_environment().for_operator(),
-                  on_reactivate=restore_hook())
+                  on_reactivate=restore_hook('directory'))
 
 
 # Report-only, so no apply routes. Named 'group directory', not 'project directory': the
