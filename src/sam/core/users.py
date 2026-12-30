@@ -730,6 +730,9 @@ class UserStatusEvent(Base):
     detail = Column(String(255))
     creation_time = Column(DateTime, nullable=False, default=datetime.now)
 
+    def __str__(self):
+        return f"{self.username} - {self.change} ({self.source})"
+
     @classmethod
     def record(cls, session, user, change: str, *, source: str, when: datetime,
                detail: Optional[str] = None) -> Optional['UserStatusEvent']:

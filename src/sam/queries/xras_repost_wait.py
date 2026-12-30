@@ -5,10 +5,9 @@ first ``processed`` post linked to it: the same ``action_id``, else the same ``r
 and action type. Phases: (a) first refusal -> blocker cleared, (b) cleared -> applied,
 (c) the total. A blocker's clearing is the earliest SAM-side signal in the episode, one
 of ``CLEARING_SOURCES``. An episode with any blocker lacking one has no ``cleared_at``
-and counts in (c) only; ``by_blocker`` also times each blocker on its own. Unmeasured:
-a reactivated user before ``USER_STATUS_EVENTS_ENABLED`` is on (then ``user_status_event``
-times it), a mnemonic fixed by an affiliation change or a code edit, unclassified lines.
-Read-only; ``--repost-wait``.
+and counts in (c) only; ``by_blocker`` also times each blocker. Unmeasured: a reactivated
+user while ``USER_STATUS_EVENTS_ENABLED`` is off, a mnemonic fixed by an affiliation change
+or a code edit, unclassified lines. Read-only; ``--repost-wait``.
 """
 
 from __future__ import annotations
