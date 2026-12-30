@@ -546,12 +546,9 @@ def _payload(name):
 
 
 def _unique_payload(name):
-    """``_payload`` with a minted ``requestId``/``actionId``.
+    """``_payload`` with a minted ``requestId``/``actionId``, for any post with dispatch on.
 
-    The route commits its audit row outside the savepoint and refuses a second live post
-    of one ``actionId``, so a corpus id shared by tests on two xdist workers makes them
-    refuse each other. Use it for any test that posts with dispatch on.
-    """
+    The route commits its row outside the savepoint, so a shared id refuses across xdist workers."""
     payload = json.loads(_payload(name))
     payload['requestId'] = payload['actionId'] = int(next_seq('1449'))
     return json.dumps(payload)
@@ -700,7 +697,7 @@ class TestPostActionsCapture:
         app.config['XRAS_ACTIONS_CAPTURE_ONLY'] = False
         try:
             resp = xras_client.post(
-                self.PATH, data=_payload('extension_ufsu0023_failed.json'),
+                self.PATH, data=_unique_payload('extension_ufsu0023_failed.json'),
                 content_type='application/json', headers=_auth())
         finally:
             app.config['XRAS_ACTIONS_CAPTURE_ONLY'] = True
@@ -1861,7 +1858,7 @@ class TestRecheck:
 
         self._seed(xras_client)
         original = action_log.one()
-        assert original['action_id'] is not None, 'payload carries actionId'
+        assert original['action_id'] == json.loads(original['raw_payload'])['actionId']
 
         with app.app_context():
             new_id, _verdict = recheck_action(original['id'], actor='benkirk')
