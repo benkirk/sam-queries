@@ -209,7 +209,8 @@ class TestStatusEvents:
         body = _payload()
         _sync(session, body)
         user = User.get_by_username(session, body['userName'])
-        self._one(session, user, 'created')
+        row = self._one(session, user, 'created')
+        assert row.detail == 'active=True locked=False'
 
     def test_idm_inactive_records_deactivation_pending(self, session):
         user = make_user(session, upid=True, active=True)
@@ -224,9 +225,12 @@ class TestStatusEvents:
     def test_a_finished_user_back_records_reactivated_with_the_stamp_in_detail(self, session):
         stamp = NOW - timedelta(days=3)
         user = make_user(session, upid=True, active=False, deactivate=stamp)
-        _sync(session, _payload_for(user, active=True))
+        calls = []
+        _sync(session, _payload_for(user, active=True),
+              on_reactivate=lambda u, closed_at: calls.append((u, closed_at)))
         row = self._one(session, user, 'reactivated')
         assert str(stamp) in row.detail
+        assert calls == [(user, stamp)]
 
     def test_a_legacy_inactive_user_back_records_reactivated_without_a_stamp(self, session):
         user = make_user(session, upid=True, active=False)
