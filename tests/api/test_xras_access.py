@@ -545,6 +545,15 @@ def _payload(name):
     return (FIXTURE_DIR / name).read_text()
 
 
+def _unique_payload(name):
+    """``_payload`` with a minted ``requestId``/``actionId``, for any post with dispatch on.
+
+    The route commits its row outside the savepoint, so a shared id refuses across xdist workers."""
+    payload = json.loads(_payload(name))
+    payload['requestId'] = payload['actionId'] = int(next_seq('1449'))
+    return json.dumps(payload)
+
+
 @pytest.fixture
 def no_handlers():
     """Empty the dispatcher's handler registry for the duration of one test.
@@ -688,7 +697,7 @@ class TestPostActionsCapture:
         app.config['XRAS_ACTIONS_CAPTURE_ONLY'] = False
         try:
             resp = xras_client.post(
-                self.PATH, data=_payload('extension_ufsu0023_failed.json'),
+                self.PATH, data=_unique_payload('extension_ufsu0023_failed.json'),
                 content_type='application/json', headers=_auth())
         finally:
             app.config['XRAS_ACTIONS_CAPTURE_ONLY'] = True
@@ -717,7 +726,7 @@ class TestPostActionsCapture:
         app.config['XRAS_ACTIONS_CAPTURE_ONLY'] = False
         try:
             xras_client.post(
-                self.PATH, data=_payload('extension_ucub0166_ok.json'),
+                self.PATH, data=_unique_payload('extension_ucub0166_ok.json'),
                 content_type='application/json', headers=_auth())
         finally:
             app.config['XRAS_ACTIONS_CAPTURE_ONLY'] = True
@@ -765,7 +774,7 @@ class TestDispatchArms:
             status='processed', service='extend', projcode='UCUB0166'))
 
         resp = xras_client.post(
-            self.PATH, data=_payload('extension_ucub0166_ok.json'),
+            self.PATH, data=_unique_payload('extension_ucub0166_ok.json'),
             content_type='application/json', headers=_auth())
 
         assert resp.status_code == 200
@@ -791,7 +800,7 @@ class TestDispatchArms:
             reason='parked on purpose'))
 
         resp = xras_client.post(
-            self.PATH, data=_payload('extension_ucub0166_ok.json'),
+            self.PATH, data=_unique_payload('extension_ucub0166_ok.json'),
             content_type='application/json', headers=_auth())
 
         assert resp.status_code == 200
@@ -807,7 +816,7 @@ class TestDispatchArms:
         dispatching.register('extend', lambda s, a, *, validate_only=False: dispatching.DispatchResult(
             status='processed', service='extend', projcode='UCUB0166'))
 
-        xras_client.post(self.PATH, data=_payload('extension_ucub0166_ok.json'),
+        xras_client.post(self.PATH, data=_unique_payload('extension_ucub0166_ok.json'),
                          content_type='application/json', headers=_auth())
 
         row = action_log.one()
@@ -833,7 +842,7 @@ class TestDispatchArms:
             warnings=('jdoe', 'asmith')))
 
         with caplog.at_level('WARNING'):
-            xras_client.post(self.PATH, data=_payload('extension_ucub0166_ok.json'),
+            xras_client.post(self.PATH, data=_unique_payload('extension_ucub0166_ok.json'),
                              content_type='application/json', headers=_auth())
 
         log_id = action_log.one()['id']
@@ -873,7 +882,7 @@ class TestDispatchArms:
         app.config['PROPAGATE_EXCEPTIONS'] = False
         try:
             resp = xras_client.post(
-                self.PATH, data=_payload('extension_ucub0166_ok.json'),
+                self.PATH, data=_unique_payload('extension_ucub0166_ok.json'),
                 content_type='application/json', headers=_auth())
         finally:
             app.config['PROPAGATE_EXCEPTIONS'] = saved
@@ -898,7 +907,7 @@ class TestDispatchArms:
         """
         with pytest.raises(RuntimeError, match='projcode counter exhausted'):
             xras_client.post(
-                self.PATH, data=_payload('extension_ucub0166_ok.json'),
+                self.PATH, data=_unique_payload('extension_ucub0166_ok.json'),
                 content_type='application/json', headers=_auth())
 
         # Still closed out, even on the propagating path.
@@ -918,7 +927,7 @@ class TestDispatchArms:
 
         dispatching.register('extend', rejecting)
         resp = xras_client.post(
-            self.PATH, data=_payload('extension_ucub0166_ok.json'),
+            self.PATH, data=_unique_payload('extension_ucub0166_ok.json'),
             content_type='application/json', headers=_auth())
 
         assert resp.status_code == 422
@@ -948,7 +957,7 @@ class TestDispatchArms:
         dispatching.register('add', rejecting)
         monkeypatch.setitem(app.config, 'XRAS_REQUEST_TICKETS_ENABLED', armed)
         resp = xras_client.post(
-            self.PATH, data=_payload('new_ncar4246_ok.json'),
+            self.PATH, data=_unique_payload('new_ncar4246_ok.json'),
             content_type='application/json', headers=_auth())
 
         assert resp.status_code == 422
@@ -972,7 +981,7 @@ class TestDispatchArms:
         app.config['XRAS_ACTIONS_ENABLED'] = 'Supplement'
 
         resp = xras_client.post(
-            self.PATH, data=_payload('extension_ucub0166_ok.json'),
+            self.PATH, data=_unique_payload('extension_ucub0166_ok.json'),
             content_type='application/json', headers=_auth())
 
         assert resp.status_code == 200
@@ -986,7 +995,7 @@ class TestDispatchArms:
             status='processed', service='extend', projcode='UCUB0166'))
         app.config['XRAS_ACTIONS_ENABLED'] = 'Extension,Supplement'
 
-        xras_client.post(self.PATH, data=_payload('extension_ucub0166_ok.json'),
+        xras_client.post(self.PATH, data=_unique_payload('extension_ucub0166_ok.json'),
                          content_type='application/json', headers=_auth())
         assert action_log.one()['status'] == 'processed'
 
@@ -1002,7 +1011,7 @@ class TestDispatchArms:
         app.config['XRAS_ACTIONS_CAPTURE_ONLY'] = True
         app.config['XRAS_ACTIONS_ENABLED'] = 'all'
 
-        xras_client.post(self.PATH, data=_payload('extension_ucub0166_ok.json'),
+        xras_client.post(self.PATH, data=_unique_payload('extension_ucub0166_ok.json'),
                          content_type='application/json', headers=_auth())
         assert ran == []
         assert action_log.one()['status'] == 'received'
@@ -1018,7 +1027,7 @@ class TestDispatchArms:
 
     def _post_body(self, xras_client):
         resp = xras_client.post(
-            self.PATH, data=_payload('extension_ucub0166_ok.json'),
+            self.PATH, data=_unique_payload('extension_ucub0166_ok.json'),
             content_type='application/json', headers=_auth())
         return resp.status_code, json.loads(resp.data)
 
@@ -1453,7 +1462,7 @@ class TestRecheck:
     def _seed(self, xras_client, name='extension_ucub0166_ok.json'):
         """Post a real payload and return the id of the row it created."""
         resp = xras_client.post(
-            '/api/xras/v1/actions', data=_payload(name),
+            '/api/xras/v1/actions', data=_unique_payload(name),
             content_type='application/json', headers=_auth())
         assert resp.status_code == 200
         return resp.get_json()  # body is {'message': 'OK', 'result': None}
@@ -1849,7 +1858,7 @@ class TestRecheck:
 
         self._seed(xras_client)
         original = action_log.one()
-        assert original['action_id'] == 391986, 'corpus payload carries actionId'
+        assert original['action_id'] == json.loads(original['raw_payload'])['actionId']
 
         with app.app_context():
             new_id, _verdict = recheck_action(original['id'], actor='benkirk')
@@ -1902,7 +1911,7 @@ class TestHttpStatusColumn:
 
     def test_capture_records_200(self, xras_client, action_log):
         xras_client.post('/api/xras/v1/actions',
-                         data=_payload('new_ncar4253_ok.json'),
+                         data=_unique_payload('new_ncar4253_ok.json'),
                          content_type='application/json', headers=_auth())
         assert action_log.one()['http_status'] == 200
 
