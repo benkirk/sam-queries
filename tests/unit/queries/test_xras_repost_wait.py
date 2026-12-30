@@ -359,3 +359,98 @@ def test_subjects_that_fold_to_one_number_all_clear(session, spellings):
     session.flush()
     got = {e.request_id: e.cleared_at for e in episodes(session)}
     assert (got[r1], got[r2]) == (h(5), h(5))
+
+
+def _status_event(session, user, change, when):
+    from sam.core.users import UserStatusEvent
+    row = UserStatusEvent.record(session, user, change, source='cli', when=when)
+    assert row is not None
+    return row
+
+
+def _inactive_line(session, name):
+    r = rid()
+    post(session, h(0), 'failed', request_id=r, action_id=r,
+         errors_=[errors.username_missing(name)])
+    return r
+
+
+def test_a_reactivation_inside_the_episode_clears_a_person_line(session, status_events_on):
+    name = next_seq('rpwev')
+    user = make_user(session, username=name)
+    r = _inactive_line(session, name)
+    _status_event(session, user, 'reactivated', h(2))
+    e = one(session, r)
+    assert (e.cleared_at, e.blockers[0].source) == (h(2), 'user_status_event')
+
+
+def test_an_unlock_also_clears_and_the_username_folds_case(session, status_events_on):
+    name = next_seq('rpwev')
+    user = make_user(session, username=name)
+    r = rid()
+    post(session, h(0), 'failed', request_id=r, action_id=r,
+         errors_=[errors.username_missing(name.upper())])
+    _status_event(session, user, 'unlocked', h(3))
+    assert one(session, r).cleared_at == h(3)
+
+
+def test_a_reactivation_outside_the_episode_does_not(session, status_events_on):
+    name = next_seq('rpwev')
+    user = make_user(session, username=name)
+    r = _inactive_line(session, name)
+    _status_event(session, user, 'reactivated', h(-5))
+    assert one(session, r).cleared_at is None
+
+
+def test_another_users_reactivation_does_not(session, status_events_on):
+    name = next_seq('rpwev')
+    make_user(session, username=name)
+    other = make_user(session, username=next_seq('rpwev'))
+    r = _inactive_line(session, name)
+    _status_event(session, other, 'reactivated', h(2))
+    assert one(session, r).cleared_at is None
+
+
+def test_deactivation_canceled_does_not_clear(session, status_events_on):
+    name = next_seq('rpwev')
+    user = make_user(session, username=name)
+    r = _inactive_line(session, name)
+    _status_event(session, user, 'deactivation_canceled', h(2))
+    assert one(session, r).cleared_at is None
+
+
+def _statements_on(session, table):
+    from sqlalchemy import event
+    seen = []
+    engine = session.get_bind()
+
+    def spy(conn, cursor, statement, *a):
+        if table in statement:
+            seen.append(statement)
+    event.listen(engine, 'before_cursor_execute', spy)
+    try:
+        rw.repost_wait_episodes(session, since=SINCE, until=UNTIL)
+    finally:
+        event.remove(engine, 'before_cursor_execute', spy)
+    return seen
+
+
+def test_person_sources_stay_one_query_each(session, status_events_on):
+    for _ in range(6):
+        name = next_seq('rpwev')
+        make_user(session, username=name)
+        _inactive_line(session, name)
+    assert len(_statements_on(session, 'FROM user_status_event')) == 1
+
+
+def test_with_the_setting_off_the_table_is_not_queried(session, monkeypatch):
+    from sam.core.users import UserStatusEvent
+    monkeypatch.delenv('USER_STATUS_EVENTS_ENABLED', raising=False)
+    name = next_seq('rpwev')
+    user = make_user(session, username=name)
+    r = _inactive_line(session, name)
+    session.add(UserStatusEvent(user_id=user.user_id, username=name, change='reactivated',
+                                source='cli', event_time=h(2)))
+    session.flush()
+    assert _statements_on(session, 'user_status_event') == []
+    assert one(session, r).cleared_at is None

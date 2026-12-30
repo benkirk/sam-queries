@@ -1,6 +1,6 @@
 # User status events
 
-Status: design, approved approach A with a savepoint; not built. Branch `feat/user-status-events`.
+Status: built; `USER_STATUS_EVENTS_ENABLED` stays off until the DDL is applied. Design approved, approach A with a savepoint. Branch `feat/user-status-events`.
 
 ## Why
 

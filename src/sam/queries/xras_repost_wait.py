@@ -6,8 +6,9 @@ and action type. Phases: (a) first refusal -> blocker cleared, (b) cleared -> ap
 (c) the total. A blocker's clearing is the earliest SAM-side signal in the episode, one
 of ``CLEARING_SOURCES``. An episode with any blocker lacking one has no ``cleared_at``
 and counts in (c) only; ``by_blocker`` also times each blocker on its own. Unmeasured:
-a reactivated user (only ``modified_time``, which any edit moves), a mnemonic fixed by
-an affiliation change or a code edit, unclassified lines. Read-only; ``--repost-wait``.
+a reactivated user before ``USER_STATUS_EVENTS_ENABLED`` is on (then ``user_status_event``
+times it), a mnemonic fixed by an affiliation change or a code edit, unclassified lines.
+Read-only; ``--repost-wait``.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from sam.integration._config import config_bool
 from sam.integration.xras import XrasActionLog
 
 #: ``message_kind`` of a blocker line, plus ``other`` for a line it does not classify.
@@ -33,7 +35,7 @@ BLOCKER_KINDS = ('placeholder', 'person', 'contract', 'mnemonic', 'other')
 CLEARING_SOURCES = {
     'placeholder': ('merge_person', 'account_request.merged_at', 'remove_role'),
     'person': ('merge_person', 'account_request.merged_at', 'users.creation_time',
-               'remove_role', 'roster_change'),
+               'user_status_event', 'remove_role', 'roster_change'),
     'contract': ('contract.creation_time', 'override.ignore_contract'),
     'mnemonic': ('override.mnemonic', 'mnemonic_code.creation_time'),
     'other': (),
@@ -256,7 +258,7 @@ def _contract_creations(session: Session, episodes: Sequence[WaitEpisode]
 def _clearings(session: Session, episodes: Sequence[WaitEpisode], until: datetime) -> None:
     from sam.core.account_requests import AccountRequest
     from sam.core.organizations import MnemonicCode
-    from sam.core.users import User
+    from sam.core.users import User, UserStatusEvent
     from sam.integration.xras import XrasRemediationEvent
 
     people = {b.subject for e in episodes for b in e.blockers
@@ -264,6 +266,7 @@ def _clearings(session: Session, episodes: Sequence[WaitEpisode], until: datetim
     merges: Dict[str, List[datetime]] = {}
     requests: Dict[str, List[datetime]] = {}
     created: Dict[str, datetime] = {}
+    status_events: Dict[str, List[datetime]] = {}
     if people:
         # Lowered on both sides: the action log keeps XRAS's spelling of a username.
         names = sorted(people)
@@ -284,6 +287,13 @@ def _clearings(session: Session, episodes: Sequence[WaitEpisode], until: datetim
                                .filter(func.lower(User.username).in_(names))):
             key = username.lower()
             created[key] = min(when, created.get(key, when))
+        if config_bool('USER_STATUS_EVENTS_ENABLED', False):
+            for username, when in (session.query(UserStatusEvent.username,
+                                                 UserStatusEvent.event_time)
+                                   .filter(func.lower(UserStatusEvent.username).in_(names),
+                                           UserStatusEvent.change.in_(
+                                               ('reactivated', 'unlocked')))):
+                status_events.setdefault(username.lower(), []).append(when)
     roster = _roster_events(session, episodes)
     overrides = _overrides(session, episodes)
     codes = _new_mnemonic_codes(session, episodes, until)
@@ -298,6 +308,8 @@ def _clearings(session: Session, episodes: Sequence[WaitEpisode], until: datetim
                     _stamp(e, b, when, 'account_request.merged_at', until)
                 if b.kind == 'person':
                     _stamp(e, b, created.get(b.subject), 'users.creation_time', until)
+                    for when in status_events.get(b.subject, ()):
+                        _stamp(e, b, when, 'user_status_event', until)
                 for op, username, when in roster.get(e.request_id, ()):
                     if b.subject and op == 'remove_role' and username == b.subject:
                         _stamp(e, b, when, 'remove_role', until)
