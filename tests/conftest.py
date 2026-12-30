@@ -501,6 +501,8 @@ _BOOTSTRAP_TABLES = (
      'sam.integration.xras:XrasRequestNote'),
     ('external_contact', 'create_external_contact.sql',
      'sam.projects.contracts:ExternalContact'),
+    ('user_status_event', 'create_user_status_event.sql',
+     'sam.core.users:UserStatusEvent'),
 )
 
 
@@ -514,6 +516,17 @@ def _ddl_statements(script: Path) -> list:
     sql = re.sub(r'--[^\n]*', '', script.read_text())
     return [stmt.strip() for stmt in sql.split(';')
             if stmt.strip().upper().startswith(('CREATE TABLE', 'ALTER TABLE'))]
+
+
+@pytest.fixture
+def status_events_on(monkeypatch):
+    """Turn user status events on; wins over an app config value of the same name."""
+    monkeypatch.setenv('USER_STATUS_EVENTS_ENABLED', '1')
+    try:
+        from flask import current_app
+        monkeypatch.setitem(current_app.config, 'USER_STATUS_EVENTS_ENABLED', '1')
+    except (RuntimeError, ImportError):
+        pass
 
 
 @pytest.fixture(scope="session", autouse=True)

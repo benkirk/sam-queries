@@ -1,9 +1,14 @@
 #-------------------------------------------------------------------------bh-
 # Common Imports:
+import logging
 from sqlalchemy.dialects import mysql
+from sqlalchemy.exc import SQLAlchemyError
 from ..base import *
+from ..integration._config import config_bool
 from ..sqlcompat import ci_like
 #-------------------------------------------------------------------------eh-
+
+logger = logging.getLogger(__name__)
 
 
 #-------------------------------------------------------------------------bm-
@@ -698,6 +703,60 @@ class User(Base, TimestampMixin, SessionMixin):
 
     def __repr__(self):
         return f"<User(id={self.user_id}, username='{self.username}', name='{self.full_name}')>"
+
+
+USER_STATUS_CHANGES = (
+    'created', 'deactivation_pending', 'deactivation_canceled', 'reactivated',
+    'locked', 'unlocked', 'deactivated', 'restored', 'purged',
+)
+USER_STATUS_SOURCES = ('ldapsync', 'directory', 'cli', 'lifecycle', 'purge')
+
+
+#----------------------------------------------------------------------------
+class UserStatusEvent(Base):
+    """One row per user status change; no FKs, so a purge keeps its own record.
+
+    DDL: ``scripts/sql/create_user_status_event.sql``. Written only by ``record``.
+    """
+    __tablename__ = 'user_status_event'
+    __table_args__ = (
+        Index('user_status_event_user_time', 'username', 'event_time'),
+        Index('user_status_event_change_time', 'change', 'event_time'),
+    )
+
+    user_status_event_id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer)
+    username = Column(String(35))
+    change = Column(String(24), nullable=False)
+    source = Column(String(16), nullable=False)
+    event_time = Column(DateTime, nullable=False)
+    detail = Column(String(255))
+    creation_time = Column(DateTime, nullable=False, default=datetime.now)
+
+    @classmethod
+    def record(cls, session, user, change: str, *, source: str, when: datetime,
+               detail: Optional[str] = None) -> Optional['UserStatusEvent']:
+        """Add one event in a savepoint; None when the setting is off or the insert failed."""
+        if change not in USER_STATUS_CHANGES:
+            raise ValueError(f'unknown user status change: {change!r}')
+        if source not in USER_STATUS_SOURCES:
+            raise ValueError(f'unknown user status source: {source!r}')
+        if not config_bool('USER_STATUS_EVENTS_ENABLED', False):
+            return None
+        row = cls(user_id=user.user_id, username=user.username, change=change,
+                  source=source, event_time=when, detail=detail)
+        try:
+            with session.begin_nested():
+                session.add(row)
+                session.flush()
+        except SQLAlchemyError:
+            logger.error('user_status_event insert failed for %s (%s)',
+                         user.username, change, exc_info=True)
+            return None
+        return row
+
+    def __repr__(self):
+        return f"<UserStatusEvent({self.username!r}, {self.change!r}, {self.event_time})>"
 
 
 #----------------------------------------------------------------------------

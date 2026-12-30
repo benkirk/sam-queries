@@ -1,0 +1,79 @@
+"""UserStatusEvent.record: off by default, one row when on, savepoint-isolated failure."""
+
+import logging
+from datetime import datetime
+
+import pytest
+from sqlalchemy.exc import SQLAlchemyError
+
+from sam.core.users import UserStatusEvent
+from tests.factories.core import make_user
+
+WHEN = datetime(2026, 12, 1, 9, 30, 0)
+
+
+def _rows(session, user):
+    return session.query(UserStatusEvent).filter_by(username=user.username).all()
+
+
+def test_off_by_default_writes_nothing(session):
+    user = make_user(session)
+    assert UserStatusEvent.record(session, user, 'created', source='ldapsync', when=WHEN) is None
+    assert _rows(session, user) == []
+
+
+def test_on_writes_one_row_with_the_given_values(session, status_events_on):
+    user = make_user(session)
+    row = UserStatusEvent.record(session, user, 'deactivated', source='lifecycle',
+                                 when=WHEN, detail='3 rows closed')
+    assert row is not None
+    [stored] = _rows(session, user)
+    assert stored is row
+    assert stored.user_id == user.user_id
+    assert stored.username == user.username
+    assert stored.change == 'deactivated'
+    assert stored.source == 'lifecycle'
+    assert stored.event_time == WHEN
+    assert stored.detail == '3 rows closed'
+    assert stored.creation_time is not None
+
+
+def test_rolls_back_with_the_caller(session, status_events_on):
+    user = make_user(session)
+    outer = session.begin_nested()
+    UserStatusEvent.record(session, user, 'locked', source='ldapsync', when=WHEN)
+    assert len(_rows(session, user)) == 1
+    outer.rollback()
+    assert _rows(session, user) == []
+
+
+def test_a_failing_insert_is_logged_and_swallowed(session, status_events_on, monkeypatch, caplog):
+    user = make_user(session)
+    user.title = 'Before'
+    real_flush = session.flush
+
+    def flush(*args, **kwargs):
+        if any(isinstance(obj, UserStatusEvent) for obj in session.new):
+            raise SQLAlchemyError('boom')
+        return real_flush(*args, **kwargs)
+
+    monkeypatch.setattr(session, 'flush', flush)
+    user.title = 'After'
+    with caplog.at_level(logging.ERROR):
+        assert UserStatusEvent.record(session, user, 'unlocked', source='cli', when=WHEN) is None
+    assert any(r.levelno == logging.ERROR and user.username in r.getMessage()
+               and 'unlocked' in r.getMessage() for r in caplog.records)
+    monkeypatch.undo()
+    session.flush()
+    session.expire(user)
+    assert user.title == 'After'
+    assert _rows(session, user) == []
+
+
+def test_unknown_change_or_source_raises(session, status_events_on):
+    user = make_user(session)
+    with pytest.raises(ValueError):
+        UserStatusEvent.record(session, user, 'exploded', source='cli', when=WHEN)
+    with pytest.raises(ValueError):
+        UserStatusEvent.record(session, user, 'created', source='nowhere', when=WHEN)
+    assert _rows(session, user) == []
