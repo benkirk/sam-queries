@@ -163,6 +163,42 @@ class TestDirectoryApply:
         assert 'applied=1[name:1]' in result.output and 'Directory apply for' in result.output
         assert user.first_name == 'Someone Else'
 
+    @pytest.mark.usefixtures('status_events_on')
+    def test_cli_directory_apply_records_with_source_cli(self, runner, configured, user,
+                                                         mock_db_session, monkeypatch):
+        from sam.core.users import UserStatusEvent
+        monkeypatch.setenv('DIRECTORY_APPLY_PERSON', '1')
+        _seed(configured, user, active=False)
+        result = runner.invoke(admin, ['user', user.username, '--directory-apply'])
+        assert result.exit_code == 0, result.output
+        rows = mock_db_session.query(UserStatusEvent).filter_by(username=user.username).all()
+        assert [(r.change, r.source) for r in rows] == [('deactivation_pending', 'cli')]
+
+    @pytest.mark.usefixtures('status_events_on')
+    def test_cli_directory_apply_restore_records_with_source_cli(
+            self, runner, configured, mock_db_session, monkeypatch):
+        from datetime import timedelta
+        from factories import make_account, make_resource
+        from sam.accounting.accounts import AccountUser
+        from sam.core.users import UserStatusEvent
+        from sam.manage.lifecycle import finish_user_deactivation
+        monkeypatch.setenv('LDAPSYNC_RESTORE_ON_REACTIVATE', '1')
+        now = datetime.now()
+        u = make_user(mock_db_session, upid=True, first_name='Jane', last_name='Doe',
+                      token_type='DUO', active=True, deactivate=now - timedelta(days=2))
+        account = make_account(mock_db_session, project=make_project(mock_db_session),
+                               resource=make_resource(mock_db_session))
+        mock_db_session.add(AccountUser(account_id=account.account_id, user_id=u.user_id,
+                                        start_date=now - timedelta(days=400)))
+        mock_db_session.flush()
+        finish_user_deactivation(mock_db_session, u.username, now=now - timedelta(days=1))
+        _seed(configured, u, active=True)
+        result = runner.invoke(admin, ['user', u.username, '--directory-apply'])
+        assert result.exit_code == 0, result.output
+        rows = mock_db_session.query(UserStatusEvent).filter_by(username=u.username).all()
+        assert {(r.change, r.source) for r in rows} >= {('reactivated', 'cli'), ('restored', 'cli')}
+        assert {r.source for r in rows if r.change in ('reactivated', 'restored')} == {'cli'}
+
     def test_the_operator_needs_no_lever(self, runner, configured, user):
         _seed(configured, user, first_name='Someone Else', unix_uid=user.unix_uid + 1)
         result = runner.invoke(admin, ['--format', 'json', 'user', user.username,

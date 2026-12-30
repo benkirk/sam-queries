@@ -171,3 +171,53 @@ def test_idm_reactivation_runs_the_undo(session):
                   session, u, now=later, closed_at=closed_at))
     assert (user.active, user.deactivate) == (True, None)
     assert all(r.end_date is None for r in rows)
+
+
+def _status_events(session, user):
+    from sam.core.users import UserStatusEvent
+    return (session.query(UserStatusEvent).filter(UserStatusEvent.username == user.username)
+            .order_by(UserStatusEvent.user_status_event_id).all())
+
+
+@pytest.mark.usefixtures('status_events_on')
+class TestStatusEvents:
+
+    def test_finish_records_deactivated(self, session):
+        user, _ = _pending_user(session)
+        finish_user_deactivation(session, user.username, now=NOW)
+        rows = _status_events(session, user)
+        assert [(r.change, r.source, r.event_time) for r in rows] == [
+            ('deactivated', 'lifecycle', NOW)]
+
+    def _finished(self, session):
+        user, rows = _pending_user(session)
+        finish_user_deactivation(session, user.username, now=NOW)
+        stamp = user.deactivate
+        user.apply_sync(active=True, deactivate=None)
+        session.flush()
+        return user, stamp
+
+    def test_restore_records_restored_with_the_instant(self, session):
+        user, stamp = self._finished(session)
+        later = NOW + timedelta(hours=1)
+        report = restore_user_deactivation(session, user, later, closed_at=stamp)
+        assert report.restored == 2
+        rows = [r for r in _status_events(session, user) if r.change == 'restored']
+        assert [(r.source, r.event_time) for r in rows] == [('cli', later)]
+        assert str(stamp) in rows[0].detail
+
+    def test_restore_source_follows_the_caller(self, session):
+        user, stamp = self._finished(session)
+        restore_user_deactivation(session, user, NOW, closed_at=stamp, source='directory')
+        assert [r.source for r in _status_events(session, user) if r.change == 'restored'] == [
+            'directory']
+
+    def test_restore_dry_run_records_nothing(self, session):
+        user, stamp = self._finished(session)
+        restore_user_deactivation(session, user, NOW, closed_at=stamp, dry_run=True)
+        assert [r for r in _status_events(session, user) if r.change == 'restored'] == []
+
+    def test_restore_that_restored_nothing_records_nothing(self, session):
+        user = make_user(session, upid=True, active=True)
+        restore_user_deactivation(session, user, NOW)
+        assert _status_events(session, user) == []

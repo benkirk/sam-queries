@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import func
+from sqlalchemy.orm import object_session
 
 from sam.core.groups import AdhocGroup, AdhocGroupTag, AdhocSystemAccountEntry, GidAllocation
 from sam.core.organizations import (
@@ -18,7 +19,7 @@ from sam.core.organizations import (
     UserInstitution,
     UserOrganization,
 )
-from sam.core.users import AcademicStatus, EmailAddress, LoginType, Phone, PhoneType, User
+from sam.core.users import AcademicStatus, EmailAddress, LoginType, Phone, PhoneType, User, UserStatusEvent
 from sam.dates import end_of_day
 from sam.geography import Country, StateProv
 from sam.manage.employment import Affiliation, match
@@ -184,18 +185,30 @@ def user_by_username(session, username: str) -> Optional[User]:
     return User.get_by_username(session, username)
 
 
-def apply_active_transition(user: User, idm_active: bool, now: datetime) -> Optional[datetime]:
+def apply_active_transition(user: User, idm_active: bool, now: datetime, *,
+                            source: str = 'ldapsync') -> Optional[datetime]:
     """Legacy's rule; returns the closure stamp when a finished user comes back (the undo trigger)."""
     sam_active = bool(user.active) and user.deactivate is None
     if idm_active == sam_active:
         return None
+    session = object_session(user)
+
+    def record(change, detail=None):
+        UserStatusEvent.record(session, user, change, source=source, when=now, detail=detail)
+
     if idm_active:
         closed_at = user.deactivate if not user.active else None
+        if not user.active:
+            record('reactivated', f'closure stamp {closed_at}' if closed_at is not None
+                   else 'no closure stamp')
+        else:
+            record('deactivation_canceled')
         user.deactivate = None
         user.active = True
         return closed_at
     if user.active:
         user.deactivate = now        # pending: finish_user_deactivation completes it
+        record('deactivation_pending')
     return None
 
 
@@ -317,7 +330,7 @@ def _sync_affiliations(session, user: User, incoming: list, *, positions: bool) 
 
 
 def sync_user(session, data: dict, *, now: Optional[datetime] = None,
-              on_reactivate=None) -> int:
+              on_reactivate=None, source: str = 'ldapsync') -> int:
     """Upsert one user by username; returns the user's unixUid.
 
     ``on_reactivate(user, closed_at)`` runs when IdM brings back a user SAM had
@@ -345,8 +358,14 @@ def sync_user(session, data: dict, *, now: Optional[datetime] = None,
             raise SyncValidationError('User unixUid must be specified.')
         user = User.create(session, username=data['user_name'], unix_uid=data['unix_uid'],
                            upid=upid, active=data['active'])
+        UserStatusEvent.record(session, user, 'created', source=source, when=now,
+                               detail=f"active={bool(data['active'])} locked={bool(data['locked'])}")
     else:
-        closed_at = apply_active_transition(user, data['active'], now)
+        closed_at = apply_active_transition(user, data['active'], now, source=source)
+        locked = data['locked']
+        if locked is not None and bool(user.locked) != bool(locked):
+            UserStatusEvent.record(session, user, 'locked' if locked else 'unlocked',
+                                   source=source, when=now)
 
     fields = {name: data[name] for name in _BASIC_USER_FIELDS}
     fields.update(_role_login_names(session, data, user.login_type_id))

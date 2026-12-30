@@ -273,8 +273,9 @@ class UserAdminCommand(UserSearchCommand):
             return self.not_found('directory_apply', f"{username} has no upid", username=username)
         hook = restore_on_reactivate(
             self.session, enabled=config_bool('LDAPSYNC_RESTORE_ON_REACTIVATE', False),
-            within_days=config_int('LDAPSYNC_RESTORE_WINDOW_DAYS', 90))
-        kwargs = dict(reader=reader_from_environment(), config=config, on_reactivate=hook)
+            within_days=config_int('LDAPSYNC_RESTORE_WINDOW_DAYS', 90), source='cli')
+        kwargs = dict(reader=reader_from_environment(), config=config, on_reactivate=hook,
+                      source='cli')
         try:
             if dry_run:
                 result = reconcile_from_directory(self.session, 'person', user.upid, dry_run=True, **kwargs)

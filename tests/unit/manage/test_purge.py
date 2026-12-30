@@ -188,3 +188,14 @@ class TestGroup:
         assert purge.group_permit(session, group.unix_gid, enabled=False)['purgeable'] is False
         with pytest.raises(SyncValidationError, match='Purge disabled'):
             purge.purge_group(session, gid=group.unix_gid, enabled=False)
+
+
+@pytest.mark.usefixtures('status_events_on')
+def test_purge_records_purged_before_the_delete(session):
+    from sam.core.users import UserStatusEvent
+    user = make_user(session, active=False)
+    name, uid = user.username, user.user_id
+    purge.purge_user(session, unix_uid=user.unix_uid)
+    assert session.get(User, uid) is None
+    rows = session.query(UserStatusEvent).filter(UserStatusEvent.username == name).all()
+    assert [(r.change, r.source, r.user_id) for r in rows] == [('purged', 'purge', uid)]

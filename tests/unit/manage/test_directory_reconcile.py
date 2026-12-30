@@ -313,3 +313,28 @@ class TestDispatch:
         result = reconcile_group(session, 999_999_999, GroupRecord(999_999_999, 'ghost', (), (7,), True),
                                  config=levers('group'))
         assert categories(result.withheld) == ['missing_in_sam'] and result.applied == ()
+
+
+@pytest.mark.usefixtures('status_events_on')
+class TestStatusEvents:
+    def _rows(self, session, user):
+        from sam.core.users import UserStatusEvent
+        return (session.query(UserStatusEvent).filter(UserStatusEvent.username == user.username)
+                .order_by(UserStatusEvent.user_status_event_id).all())
+
+    def test_directory_apply_records_with_source_directory(self, session, user):
+        reconcile_person(session, user, record_for(user, active=False), config=levers('person'), now=NOW)
+        assert [(r.change, r.source, r.event_time) for r in self._rows(session, user)] == [
+            ('deactivation_pending', 'directory', NOW)]
+
+    def test_source_is_threaded_from_reconcile_from_directory(self, session, user):
+        fake = FakeDirectory()
+        fake.add(record_for(user, active=False))
+        reconcile_from_directory(session, 'person', user.upid, reader=fake, config=levers('person'),
+                                 now=NOW, source='cli')
+        assert [r.source for r in self._rows(session, user)] == ['cli']
+
+    def test_directory_dry_run_records_nothing(self, session, user):
+        reconcile_person(session, user, record_for(user, active=False), config=levers('person'),
+                         now=NOW, dry_run=True)
+        assert self._rows(session, user) == []

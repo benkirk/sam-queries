@@ -29,6 +29,7 @@ from .geography import Country, StateProv
 from .core.users import (
     User,
     UserAlias,
+    UserStatusEvent,
     EmailAddress,
     Phone,
     PhoneType,
@@ -263,7 +264,7 @@ __all__ = [
     # Geography
     'Country', 'StateProv',
     # Core - Users
-    'User', 'UserAlias', 'EmailAddress', 'Phone', 'PhoneType',
+    'User', 'UserAlias', 'UserStatusEvent', 'EmailAddress', 'Phone', 'PhoneType',
     'UserResourceHome', 'UserResourceShell', 'LoginType', 'AcademicStatus',
     # Core - Organizations
     'Organization', 'UserOrganization', 'Institution', 'InstitutionType',

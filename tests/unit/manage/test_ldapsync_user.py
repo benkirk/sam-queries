@@ -22,7 +22,7 @@ from factories import (
     next_int,
 )
 from sam.core.groups import AdhocGroup
-from sam.core.users import AcademicStatus, LoginType, User
+from sam.core.users import AcademicStatus, LoginType, User, UserStatusEvent
 from sam.manage.groups import close_mask, open_mask
 from sam.manage.ldapsync import SyncValidationError, sync_group, sync_user
 from sam.schemas.forms.ldapsync import GroupSyncInput, UserSyncInput
@@ -188,6 +188,76 @@ class TestActiveTransitions:
         user = make_user(session, upid=True, active=False)
         _sync(session, _payload_for(user, active=False))
         assert (user.active, user.deactivate) == (False, None)
+
+
+def _events(session, user):
+    return (session.query(UserStatusEvent)
+            .filter(UserStatusEvent.username == user.username)
+            .order_by(UserStatusEvent.user_status_event_id).all())
+
+
+@pytest.mark.usefixtures('status_events_on')
+class TestStatusEvents:
+
+    def _one(self, session, user, change):
+        rows = _events(session, user)
+        assert [r.change for r in rows] == [change]
+        assert (rows[0].source, rows[0].event_time) == ('ldapsync', NOW)
+        return rows[0]
+
+    def test_new_user_records_created(self, session):
+        body = _payload()
+        _sync(session, body)
+        user = User.get_by_username(session, body['userName'])
+        row = self._one(session, user, 'created')
+        assert row.detail == 'active=True locked=False'
+
+    def test_idm_inactive_records_deactivation_pending(self, session):
+        user = make_user(session, upid=True, active=True)
+        _sync(session, _payload_for(user, active=False))
+        self._one(session, user, 'deactivation_pending')
+
+    def test_clearing_a_pending_stamp_records_deactivation_canceled(self, session):
+        user = make_user(session, upid=True, active=True, deactivate=NOW - timedelta(days=1))
+        _sync(session, _payload_for(user, active=True))
+        self._one(session, user, 'deactivation_canceled')
+
+    def test_a_finished_user_back_records_reactivated_with_the_stamp_in_detail(self, session):
+        stamp = NOW - timedelta(days=3)
+        user = make_user(session, upid=True, active=False, deactivate=stamp)
+        calls = []
+        _sync(session, _payload_for(user, active=True),
+              on_reactivate=lambda u, closed_at: calls.append((u, closed_at)))
+        row = self._one(session, user, 'reactivated')
+        assert str(stamp) in row.detail
+        assert calls == [(user, stamp)]
+
+    def test_a_legacy_inactive_user_back_records_reactivated_without_a_stamp(self, session):
+        user = make_user(session, upid=True, active=False)
+        _sync(session, _payload_for(user, active=True))
+        row = self._one(session, user, 'reactivated')
+        assert 'no closure stamp' in row.detail
+
+    @pytest.mark.parametrize('start,wanted,change', [(False, True, 'locked'), (True, False, 'unlocked')])
+    def test_locked_and_unlocked(self, session, start, wanted, change):
+        user = make_user(session, upid=True, active=True, locked=start)
+        _sync(session, _payload_for(user, locked=wanted))
+        self._one(session, user, change)
+
+    def test_identical_put_records_nothing(self, session):
+        user = make_user(session, upid=True, active=True, locked=False)
+        _sync(session, _payload_for(user))
+        assert _events(session, user) == []
+
+    def test_locked_none_or_unchanged_records_nothing(self, session, monkeypatch):
+        user = make_user(session, upid=True, active=True, locked=True)
+        _sync(session, _payload_for(user, locked=True))
+        assert _events(session, user) == []
+        data = UserSyncInput().load(_payload_for(user))
+        data['locked'] = None
+        monkeypatch.setattr(User, 'apply_sync', lambda self, **kw: None)
+        sync_user(session, data, now=NOW)
+        assert _events(session, user) == []
 
 
 class TestChildRows:

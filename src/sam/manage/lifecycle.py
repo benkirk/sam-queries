@@ -18,7 +18,7 @@ from typing import Optional
 from sqlalchemy import select
 
 from sam.accounting.accounts import Account, AccountUser
-from sam.core.users import User
+from sam.core.users import User, UserStatusEvent
 from sam.manage import end_membership, membership_cutoff, unended
 from sam.manage.ldapsync import SyncValidationError, user_by_username
 
@@ -50,6 +50,7 @@ def finish_user_deactivation(session, username: str, now: Optional[datetime] = N
     for row in live:
         end_membership(session, row, now)      # one stamp for every row; a future start is deleted
     user.apply_sync(active=False, deactivate=membership_cutoff(now))
+    UserStatusEvent.record(session, user, 'deactivated', source='lifecycle', when=now)
     logger.info('ldapsync: finished deactivation of %s, %d memberships closed',
                 user.username, len(live))
     return len(live)
@@ -85,19 +86,22 @@ class RestoreReport:
         return sum(1 for _, outcome in self.outcomes if outcome == RESTORED)
 
 
-def restore_on_reactivate(session, *, enabled: bool, within_days: Optional[int]):
+def restore_on_reactivate(session, *, enabled: bool, within_days: Optional[int],
+                         source: str = 'ldapsync'):
     """The ``on_reactivate`` hook the sync and the directory apply share: the undo of a
     finished deactivation, or ``None`` when the lever is off."""
     if not enabled:
         return None
     return lambda user, closed_at: restore_user_deactivation(
-        session, user, closed_at=closed_at, within_days=within_days)
+        session, user, closed_at=closed_at, within_days=within_days,
+        source=source)
 
 
 def restore_user_deactivation(session, user: User, now: Optional[datetime] = None, *,
                               closed_at: Optional[datetime] = None,
                               dry_run: bool = False,
-                              within_days: Optional[int] = None) -> RestoreReport:
+                              within_days: Optional[int] = None,
+                              source: str = 'cli') -> RestoreReport:
     """Reopen the memberships the user's finished deactivation closed; idempotent.
 
     ``closed_at`` is the stamp when the caller has already cleared it (the IdM
@@ -129,6 +133,9 @@ def restore_user_deactivation(session, user: User, now: Optional[datetime] = Non
         report.outcomes.append((row, outcome))
     if not dry_run:
         session.flush()
+        if report.restored:
+            UserStatusEvent.record(session, user, 'restored', source=source, when=now,
+                                   detail=f'closure {closure.instant}, {report.restored} memberships')
         logger.info('ldapsync: restored %d of %d memberships of %s closed at %s',
                     report.restored, len(report.outcomes), user.username, closure.instant)
     return report

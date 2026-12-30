@@ -8,6 +8,7 @@ an ORM delete would otherwise NULL those foreign keys and orphan history.
 existing row. See ``docs/plans/implemented/LDAP_SYNC_API.md``.
 """
 
+from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import func, text
@@ -15,7 +16,7 @@ from sqlalchemy.exc import IntegrityError
 
 from sam.core.groups import AdhocGroup
 from sam.core.organizations import Institution, Organization
-from sam.core.users import User
+from sam.core.users import User, UserStatusEvent
 from sam.manage.ldapsync import SyncValidationError
 
 PURGE_DISABLED = 'Purge disabled in SAM.'
@@ -141,6 +142,7 @@ def purge_user(session, *, unix_uid=None, upid=None, username=None, enabled=True
     violations = user_violations(session, user)
     if violations:
         raise SyncValidationError('\n'.join(violations))
+    UserStatusEvent.record(session, user, 'purged', source='purge', when=datetime.now())
     _delete(session, user, f'SAM user {user.username}')
 
 
