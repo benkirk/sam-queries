@@ -132,6 +132,8 @@ Decided 2026-12-30: the insert runs in a savepoint (`session.begin_nested()`) in
 caller's transaction. If it fails, the savepoint is rolled back, the error is logged at
 ERROR with the username and change, and the status change carries on and commits.
 If the change itself rolls back, its row goes with it.
+An error that ends the transaction (deadlock, lost connection) propagates, because the
+change is already gone on the server, and the caller fails as any deadlock does today.
 
 This matters because `sam-ldap-syncd` does not replay a failed `PUT user`: a 500 drops that
 user's whole update until the next change or full reload (bug N21,

@@ -381,6 +381,14 @@ class TestUserApply:
         assert any('directory apply person benkirk' in r.getMessage()
                    and r.getMessage().endswith('by=benkirk') for r in caplog.records)
 
+    def test_sync_records_its_event_with_source_directory(self, auth_client, configured, benkirk,
+                                                          session, status_events_on):
+        from sam.core.users import UserStatusEvent
+        _seed(configured, benkirk, active=False, positions=())
+        assert auth_client.post(APPLY).status_code == 200
+        rows = session.query(UserStatusEvent).filter_by(username='benkirk').all()
+        assert rows and {r.source for r in rows} == {'directory'}
+
     def test_apply_with_the_directory_down_is_the_alert(self, auth_client, configured):
         configured.raise_with = DirectoryUnavailable('timeout')
         resp = auth_client.post(APPLY)

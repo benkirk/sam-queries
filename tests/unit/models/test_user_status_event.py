@@ -4,7 +4,7 @@ import logging
 from datetime import datetime
 
 import pytest
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
 from sam.core.users import UserStatusEvent
 from tests.factories.core import make_user
@@ -16,7 +16,13 @@ def _rows(session, user):
     return session.query(UserStatusEvent).filter_by(username=user.username).all()
 
 
-def test_off_by_default_writes_nothing(session):
+def test_off_by_default_writes_nothing(session, monkeypatch):
+    monkeypatch.delenv('USER_STATUS_EVENTS_ENABLED', raising=False)
+    try:
+        from flask import current_app
+        monkeypatch.delitem(current_app.config, 'USER_STATUS_EVENTS_ENABLED', raising=False)
+    except (RuntimeError, ImportError):
+        pass
     user = make_user(session)
     assert UserStatusEvent.record(session, user, 'created', source='ldapsync', when=WHEN) is None
     assert _rows(session, user) == []
@@ -66,6 +72,23 @@ def test_a_failing_insert_is_logged_and_swallowed(session, status_events_on, mon
     session.expire(user)
     assert user.title == 'After'
     assert _rows(session, user) == []
+
+
+def test_an_operational_error_propagates(session, status_events_on, monkeypatch, caplog):
+    user = make_user(session)
+    real_flush = session.flush
+
+    def flush(*args, **kwargs):
+        if any(isinstance(obj, UserStatusEvent) for obj in session.new):
+            raise OperationalError('INSERT', {}, Exception(1213))
+        return real_flush(*args, **kwargs)
+
+    with monkeypatch.context() as m, caplog.at_level(logging.ERROR):
+        m.setattr(session, 'flush', flush)
+        with pytest.raises(OperationalError):
+            UserStatusEvent.record(session, user, 'unlocked', source='cli', when=WHEN)
+    assert any('transaction lost' in r.getMessage() for r in caplog.records)
+    session.rollback()
 
 
 def test_a_failing_caller_change_is_not_swallowed(session, status_events_on):

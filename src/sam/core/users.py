@@ -2,7 +2,7 @@
 # Common Imports:
 import logging
 from sqlalchemy.dialects import mysql
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from ..base import *
 from ..integration._config import config_bool
 from ..sqlcompat import ci_like
@@ -750,6 +750,10 @@ class UserStatusEvent(Base):
             with session.begin_nested():
                 session.add(row)
                 session.flush()
+        except OperationalError:
+            logger.error('user_status_event insert failed for %s (%s); transaction lost',
+                         user.username, change, exc_info=True)
+            raise
         except SQLAlchemyError:
             logger.error('user_status_event insert failed for %s (%s)',
                          user.username, change, exc_info=True)
