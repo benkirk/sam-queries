@@ -714,10 +714,7 @@ USER_STATUS_SOURCES = ('ldapsync', 'directory', 'cli', 'lifecycle', 'purge')
 
 #----------------------------------------------------------------------------
 class UserStatusEvent(Base):
-    """One row per user status change; no FKs, so a purge keeps its own record.
-
-    DDL: ``scripts/sql/create_user_status_event.sql``. Written only by ``record``.
-    """
+    """One row per user status change; no FKs, so a purge keeps its own record."""
     __tablename__ = 'user_status_event'
     __table_args__ = (
         Index('user_status_event_user_time', 'username', 'event_time'),
@@ -745,6 +742,7 @@ class UserStatusEvent(Base):
             return None
         row = cls(user_id=user.user_id, username=user.username, change=change,
                   source=source, event_time=when, detail=detail)
+        session.flush()  # the caller's own failure must not be swallowed as the event's
         try:
             with session.begin_nested():
                 session.add(row)

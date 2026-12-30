@@ -49,7 +49,6 @@ def test_rolls_back_with_the_caller(session, status_events_on):
 
 def test_a_failing_insert_is_logged_and_swallowed(session, status_events_on, monkeypatch, caplog):
     user = make_user(session)
-    user.title = 'Before'
     real_flush = session.flush
 
     def flush(*args, **kwargs):
@@ -57,17 +56,25 @@ def test_a_failing_insert_is_logged_and_swallowed(session, status_events_on, mon
             raise SQLAlchemyError('boom')
         return real_flush(*args, **kwargs)
 
-    monkeypatch.setattr(session, 'flush', flush)
     user.title = 'After'
-    with caplog.at_level(logging.ERROR):
+    with monkeypatch.context() as m, caplog.at_level(logging.ERROR):
+        m.setattr(session, 'flush', flush)
         assert UserStatusEvent.record(session, user, 'unlocked', source='cli', when=WHEN) is None
     assert any(r.levelno == logging.ERROR and user.username in r.getMessage()
                and 'unlocked' in r.getMessage() for r in caplog.records)
-    monkeypatch.undo()
     session.flush()
     session.expire(user)
     assert user.title == 'After'
     assert _rows(session, user) == []
+
+
+def test_a_failing_caller_change_is_not_swallowed(session, status_events_on):
+    user = make_user(session)
+    session.flush()
+    user.username = None
+    with pytest.raises(SQLAlchemyError):
+        UserStatusEvent.record(session, user, 'locked', source='cli', when=WHEN)
+    session.rollback()
 
 
 def test_unknown_change_or_source_raises(session, status_events_on):
