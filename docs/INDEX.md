@@ -54,6 +54,7 @@ Complete index of all documentation in the SAM Queries project.
 
 ## 🚢 Deployment
 
+- **[CIRRUS_ACCESS.md](CIRRUS_ACCESS.md)** - Machine setup for the cirrus watch scripts, and the check for it
 - **[CIRRUS_PUBLISHING.md](CIRRUS_PUBLISHING.md)** - CIRRUS publishing & deployment
   - How `main` → image → `cirrus` branch → k8s rollout flows
   - GitHub App + ruleset that lock the `cirrus` branch
@@ -174,6 +175,7 @@ docs/
 ├── SCRIPTS.md                 # Script reference
 ├── DOCKER_TROUBLESHOOTING.md  # Docker issues
 ├── WEBAPP_SETUP.md            # Webapp setup
+├── CIRRUS_ACCESS.md           # Machine setup for the cirrus scripts
 ├── CIRRUS_PUBLISHING.md       # Image build + CIRRUS GitOps deploy
 ├── README-k8s.md / k8s.md     # Kubernetes deployment + cheat sheet
 ├── STAGING.md                 # AWS ECS staging environment

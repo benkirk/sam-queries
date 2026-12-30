@@ -111,6 +111,53 @@ build_kctl() {
     KCTL_NS=("${KCTL[@]}" -n "$NAMESPACE")
 }
 
+# find_mysql: the mysql binary on PATH, else Homebrew's keg-only mysql-client
+# (brew never links it, so a fresh install is not on PATH).
+find_mysql() {
+    local p
+    command -v mysql 2>/dev/null && return 0
+    for p in /opt/homebrew/opt/mysql-client/bin/mysql /usr/local/opt/mysql-client/bin/mysql; do
+        [[ -x "$p" ]] && { echo "$p"; return 0; }
+    done
+    return 1
+}
+
+# build_mysql HOST: fill MYSQL (or leave it empty when no client exists) and
+# MYSQL_CRED_SOURCE. Credentials, first found: ~/.my.cnf; WATCH_DB_USERNAME/
+# _PASSWORD; PROD_SAM_DB_USERNAME/_PASSWORD (env, else the repo's .env); last,
+# SAM_DB_*. In .env, SAM_DB_* is the LOCAL database, so it never wins over a
+# PROD_ pair. The password goes in a mode-600 defaults file, never on argv.
+build_mysql() {
+    local host="$1" bin user="" pass="" envfile
+    MYSQL=(); MYSQL_CRED_SOURCE=""
+    bin=$(find_mysql) || return 0
+    # A worktree has no .env of its own: fall back to the main checkout's.
+    envfile="$(git -C "$_CIRRUS_COMMON_DIR" rev-parse --show-toplevel 2>/dev/null)/.env"
+    [[ -f "$envfile" ]] || envfile="$(cd "$(git -C "$_CIRRUS_COMMON_DIR" rev-parse --git-common-dir 2>/dev/null)/.." 2>/dev/null && pwd)/.env"
+    if [[ -f "$HOME/.my.cnf" ]]; then
+        MYSQL_CRED_SOURCE="~/.my.cnf"
+    elif [[ -n "${WATCH_DB_USERNAME:-}" ]]; then
+        user="$WATCH_DB_USERNAME"; pass="${WATCH_DB_PASSWORD:-}"; MYSQL_CRED_SOURCE="WATCH_DB_USERNAME"
+    elif [[ -n "${PROD_SAM_DB_USERNAME:-}" ]]; then
+        user="$PROD_SAM_DB_USERNAME"; pass="${PROD_SAM_DB_PASSWORD:-}"; MYSQL_CRED_SOURCE="PROD_SAM_DB_USERNAME"
+    elif [[ -f "$envfile" ]] && grep -q '^PROD_SAM_DB_USERNAME=' "$envfile"; then
+        user=$(sed -n 's/^PROD_SAM_DB_USERNAME=//p' "$envfile" | tail -1 | tr -d "\"'")
+        pass=$(sed -n 's/^PROD_SAM_DB_PASSWORD=//p' "$envfile" | tail -1 | tr -d "\"'")
+        MYSQL_CRED_SOURCE=".env PROD_SAM_DB_USERNAME"
+    elif [[ -n "${SAM_DB_USERNAME:-}" ]]; then
+        user="$SAM_DB_USERNAME"; pass="${SAM_DB_PASSWORD:-}"; MYSQL_CRED_SOURCE="SAM_DB_USERNAME"
+    fi
+    if [[ -n "$user" ]]; then
+        _MYSQL_DEFAULTS=$(mktemp "${TMPDIR:-/tmp}/sam-watch-my.XXXXXX")
+        chmod 600 "$_MYSQL_DEFAULTS"
+        printf '[client]\nuser=%s\npassword=%s\n' "$user" "$pass" > "$_MYSQL_DEFAULTS"
+        trap 'rm -f "$_MYSQL_DEFAULTS"' EXIT
+        MYSQL=("$bin" --defaults-extra-file="$_MYSQL_DEFAULTS" --connect-timeout=8 -h "$host")
+    else
+        MYSQL=("$bin" --connect-timeout=8 -h "$host")
+    fi
+}
+
 # --------------------------------------------------------------------------
 # handle_common_arg "$@"
 #

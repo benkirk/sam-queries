@@ -50,8 +50,9 @@
 #   -v, --verbose        Extra detail
 #   -h, --help           Show this help
 #
-# Credentials: the XRAS read uses mysql, which picks up ~/.my.cnf automatically;
-# otherwise set SAM_DB_USERNAME / SAM_DB_PASSWORD in the environment. The prod DB
+# Credentials: ~/.my.cnf, else WATCH_DB_* or PROD_SAM_DB_* (env, then the repo's
+# .env), else SAM_DB_*; build_mysql in lib/cirrus_common.sh. First-time setup:
+# scripts/cirrus_access_check.sh and docs/CIRRUS_ACCESS.md. The prod DB
 # is the production MySQL VM (no replica exists); use the read-only hpc-reader
 # credential and never add a write here. kubectl must target the nwc1 context
 # (pass --context nwc1 if it is not your current context).
@@ -174,19 +175,19 @@ if [[ "$("${KCTL_NS[@]}" --request-timeout=10s auth can-i list pods 2>/dev/null 
 fi
 
 # --- 1. XRAS action_log (delta on LASTID) -----------------------------------
-# mysql reads ~/.my.cnf on its own; fall back to SAM_DB_* if that file is absent.
-MYSQL=(mysql --connect-timeout=8 -h "$DBHOST")
-if [[ ! -f "$HOME/.my.cnf" && -n "${SAM_DB_USERNAME:-}" ]]; then
-    MYSQL+=(-u "$SAM_DB_USERNAME" -p"${SAM_DB_PASSWORD:-}")
-fi
-q() { [[ -n "$DBHOST" ]] || return 1; "${MYSQL[@]}" sam -N -e "$1" 2>/dev/null; }
+# Client and credential order: build_mysql in lib/cirrus_common.sh.
+build_mysql "$DBHOST"
+q() { [[ -n "$DBHOST" && ${#MYSQL[@]} -gt 0 ]] || return 1; "${MYSQL[@]}" sam -N -e "$1" 2>/dev/null; }
 
 MAXID=""
 if [[ -z "$DBHOST" ]]; then
     echo "xras: skipped (no DB host for env $SAM_ENV)"
+elif [[ ${#MYSQL[@]} -eq 0 ]]; then
+    warn "xras: no mysql client (brew install mysql-client) — DB reads skipped; scripts/cirrus_access_check.sh lists what else is missing"
 elif MAXID=$(q "SELECT COALESCE(MAX(xras_action_log_id),0) FROM xras_action_log;" || true); [[ -z "$MAXID" ]]; then
-    warn "xras: DB UNREACHABLE (mysql read failed — VPN/creds?)"
-elif [[ "$BASELINE" -eq 1 ]]; then
+    warn "xras: DB read failed (credential: ${MYSQL_CRED_SOURCE:-none}) — run scripts/cirrus_access_check.sh"
+elif [[ "$BASELINE" -eq 1 || "${LASTID:-0}" -eq 0 ]]; then
+    # LASTID 0 with a state file = a tick whose DB read failed; seed, never replay history.
     echo "xras: baseline seeded at #$MAXID"
 elif [[ "$MAXID" -gt "$LASTID" ]]; then
     echo "xras: $((MAXID-LASTID)) new row(s)  #$((LASTID+1))..#$MAXID (classify per watch-prod skill)"

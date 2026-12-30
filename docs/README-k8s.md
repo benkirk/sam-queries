@@ -148,7 +148,7 @@ You do not manage any of these directly. They are cluster-wide services.
 ### Prerequisites
 
 - `kubectl` configured with a context pointing at CIRRUS
-- Access to the deployment namespace (contact your cluster admin)
+- Access to the deployment namespace: what to ask for, and the check for it, in [CIRRUS_ACCESS.md](CIRRUS_ACCESS.md)
 
 Verify your context:
 ```bash
