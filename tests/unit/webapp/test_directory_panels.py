@@ -381,13 +381,21 @@ class TestUserApply:
         assert any('directory apply person benkirk' in r.getMessage()
                    and r.getMessage().endswith('by=benkirk') for r in caplog.records)
 
-    def test_sync_records_its_event_with_source_directory(self, auth_client, configured, benkirk,
-                                                          session, status_events_on):
-        from sam.core.users import UserStatusEvent
-        _seed(configured, benkirk, active=False, positions=())
+    def test_sync_passes_source_directory_to_the_restore_hook(self, auth_client, configured,
+                                                              benkirk, monkeypatch):
+        import webapp.dashboards.admin.directory_routes as routes
+        _seed(configured, benkirk, first_name='Someone Else', positions=())
+        hook_sources, hooks_given = [], []
+        monkeypatch.setattr(routes, 'restore_hook',
+                            lambda source: hook_sources.append(source) or 'hook')
+
+        def fake_reconcile(session, user, record, *, config, **kw):
+            hooks_given.append(kw.get('on_reactivate'))
+            return ReconcileResult('person', user.username,
+                                   DriftReport('person', user.username, 'sam', True, ()))
+        monkeypatch.setattr(routes, 'reconcile_person', fake_reconcile)
         assert auth_client.post(APPLY).status_code == 200
-        rows = session.query(UserStatusEvent).filter_by(username='benkirk').all()
-        assert rows and {r.source for r in rows} == {'directory'}
+        assert hook_sources == ['directory'] and hooks_given == ['hook']
 
     def test_apply_with_the_directory_down_is_the_alert(self, auth_client, configured):
         configured.raise_with = DirectoryUnavailable('timeout')
